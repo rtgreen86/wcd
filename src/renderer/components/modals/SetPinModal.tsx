@@ -60,7 +60,11 @@ export const SetPinModal = forwardRef<FormModalRef, SetPinModalProps>(({
 
     onApply(event);
     blockClosingRef.current = false;
-    if (success) onSuccess(); else onFail();
+    if (success) {
+      onSuccess?.();
+    } else {
+      onFail?.();
+    }
     modalRef.current?.hide();
   }
 
@@ -77,7 +81,7 @@ export const SetPinModal = forwardRef<FormModalRef, SetPinModalProps>(({
     onHidden(event);
   }
 
-  useImperativeHandle(forwardedRef, () => modalRef.current);
+  useImperativeHandle(forwardedRef, () => modalRef.current as FormModalRef);
 
   const isSubmitDisabled = disabled || isBusy || pin1.length !== PIN_LENGTH || pin1 !== pin2;
 

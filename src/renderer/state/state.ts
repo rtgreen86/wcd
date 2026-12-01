@@ -1,5 +1,16 @@
-export const initState = () => ({
+export type Marks = Record<string, string[]>;
+
+export interface State {
+  year: number;
+  marks: Marks;
+  isDirty: boolean;
+  isLoading: boolean;
+}
+
+export const initState = (): State => ({
   year: new Date().getFullYear(),
+  marks: {},
+  isDirty: false,
+  isLoading: false,
 });
 
-export type State = ReturnType<typeof initState>;

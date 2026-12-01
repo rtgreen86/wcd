@@ -1,11 +1,11 @@
-import StateProvder from '../components/state-provider';
+import StateProvider from "../components/state-provider";
 
-import LockScreen from '../components/screens/LockScreen';
-import CalendarScreen from '../components/screens/CalendarScreen';
-import SettingsScreen from '../components/screens/SettingsScreen';
+import LockScreen from "../components/screens/LockScreen";
+import CalendarScreen from "../components/screens/SettingsScreen";
+import SettingsScreen from "../components/screens/SettingsScreen";
 
-import RequireAuth from '../components/RequireAuth';
-import AuthProvider from '../components/AuthProvider';
+import RequireAuth from "../components/RequireAuth";
+import AuthProvider from "../components/AuthProvider";
 
 import {
   Routes,
@@ -14,32 +14,25 @@ import {
   MemoryRouter
 } from "react-router-dom";
 
-import { DocumentProvider } from '../entities/document';
-import InitProvider from './providers/InitProvider';
-
-
-import MainScreen from '../screens/MainScreen';
+import MainScreen from "../screens/MainScreen";
+import { DocumentProvider } from "../entities/document";
+import InitProvider from "./providers/InitProvider";
 
 export default function App() {
   return (
     <DocumentProvider>
       <InitProvider>
         <AuthProvider>
-          {/* <StateProvder> */}
-          <MemoryRouter>
-            <Routes>
-              {/* <Route path="/lock" element={<LockScreen />} /> */}
-              {/* <Route path="/app" element={<RequireAuth><MainScreen /></RequireAuth>}> */}
-              {/* <Route index element={<CalendarScreen />} /> */}
-              {/* </Route> */}
-              {/* <Route path="/settings" element={<RequireAuth><SettingsScreen /></RequireAuth>} /> */}
-              {/* <Route path="*" element={<InitScreen />} /> */}
-              <Route path="*" element={<MainScreen />} />
-            </Routes>
-          </MemoryRouter>
-          {/* </StateProvder> */}
+          <StateProvider>
+            <MemoryRouter>
+              <Routes>
+                <Route path="*" element={<MainScreen />} />
+              </Routes>
+            </MemoryRouter>
+          </StateProvider>
         </AuthProvider>
       </InitProvider>
     </DocumentProvider>
   );
 }
+

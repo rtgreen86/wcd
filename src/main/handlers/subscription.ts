@@ -8,6 +8,7 @@ import PinHandler from './PinHandler';
 import ProtectionHandler from './ProtectionHandler';
 
 import ExportHandler from './ExportHandler';
+import { IpcRequest } from '@shared/ipc-types';
 
 export function subscribeHandlers(model: Model) {
   const handlers = Handler.CreateChain([
@@ -16,11 +17,11 @@ export function subscribeHandlers(model: Model) {
     new PinHandler(),
   ]);
 
-  ipcMain.handle('ipc-request', (event, request) => handlers.execute(request));
+  ipcMain.handle('ipc-request', (event, request: IpcRequest) => handlers.execute(request));
 
   const pipeline = new Pipeline([
     new ExportHandler(model),
   ]);
 
-  ipcMain.handle('ipc-request-2', (event, request) => pipeline.execute(request));
+  ipcMain.handle('ipc-request-2', (event, request: IpcRequest) => pipeline.execute(request));
 }

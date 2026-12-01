@@ -1,13 +1,13 @@
 export default abstract class Handler<Request, Response> {
-  private next: Handler<Request, Response>;
+  protected next?: Handler<Request, Response>;
 
   static CreateChain<Request, Response>(handlers: Handler<Request, Response>[]) {
     return handlers.reduce((a, b) => a.setNext(b));
   }
 
-  execute(request: Request): Response {
+  execute(request: Request): Promise<Response> {
     if (this.next) {
-      return this.next.execute(request)
+      return this.next.execute(request);
     }
     return this.handleEndOfChain(request);
   }
@@ -19,5 +19,5 @@ export default abstract class Handler<Request, Response> {
   }
 
 
-  protected abstract handleEndOfChain(request: Request): Response;
+  protected abstract handleEndOfChain(request: Request): Promise<Response>;
 }

@@ -1,4 +1,4 @@
-import { useMemo, MouseEvent } from 'react';
+import { useMemo, MouseEvent, ReactElement } from 'react';
 import { DEFAULT_LOCALE, GRID_COLUMNS } from '../CONST';
 import { getDays, getWeekInfo } from '../utils';
 
@@ -20,10 +20,15 @@ export default function DaysGrid({
   const marksMap = new Map(Object.entries(marks));
 
   const getClassName = (marks: string[]) => marks.join(' ');
-  const handleClick = (event: MouseEvent<HTMLElement>) => onClick(event.currentTarget.dataset.date);
+  const handleClick = (event: MouseEvent<HTMLElement>) => {
+    const date = event.currentTarget.dataset.date;
+    if (date && onClick) {
+      onClick(date);
+    }
+  };
 
   const daysWithMarks = days.map(day => marksMap.has(day.isoDate)
-    ? { ...day, marks: [...day.marks, ...marksMap.get(day.isoDate)] }
+    ? { ...day, marks: [...day.marks, ...(marksMap.get(day.isoDate) || [])] }
     : day
   );
 
@@ -39,7 +44,7 @@ export default function DaysGrid({
       _grid.push([]);
     }
     return _grid;
-  }, [[]]);
+  }, [[]] as ReactElement[][]);
 
   return grid.map((row, index) => (<tr key={`row-${index}`}>{row}</tr>));
 }

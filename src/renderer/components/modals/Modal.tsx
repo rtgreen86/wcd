@@ -38,11 +38,11 @@ export const Modal = forwardRef<ModalRef, ModalProps>(({
   const modalRef = useRef<HTMLDivElement>(null);
 
   function show () {
-    if (modalRef.current) BootstrapModal.getInstance(modalRef.current).show();
+    if (modalRef.current) BootstrapModal.getInstance(modalRef.current)?.show();
   }
 
   function hide() {
-    if (modalRef.current) BootstrapModal.getInstance(modalRef.current).hide();
+    if (modalRef.current) BootstrapModal.getInstance(modalRef.current)?.hide();
   }
 
   function handleShown(event: Event) {
@@ -60,7 +60,7 @@ export const Modal = forwardRef<ModalRef, ModalProps>(({
   useEffect(() => {
     if (modalRef.current) BootstrapModal.getOrCreateInstance(modalRef.current);
     return () => {
-      if (modalRef.current) BootstrapModal.getInstance(modalRef.current).dispose();
+      if (modalRef.current) BootstrapModal.getInstance(modalRef.current)?.dispose();
     };
   }, []);
 

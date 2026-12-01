@@ -1,28 +1,22 @@
-export abstract class Handler<T, K> {
-  private nextHandler: Handler<T, K> | null = null;
+export default abstract class Handler<Request, Response> {
+  protected next?: Handler<Request, Response>;
 
-  static chain<T, K>(handlers: Handler<T, K>[]) {
-    if (handlers.length === 0) return null;
-    if (handlers.length === 1) return handlers[0];
-    return handlers.reduce((chain, handler) => chain.setNext(handler));
+  static CreateChain<Request, Response>(handlers: Handler<Request, Response>[]) {
+    return handlers.reduce((a, b) => a.setNext(b));
   }
 
-  abstract handle(request: T): Promise<K | void>;
+  execute(request: Request): Promise<Response> {
+    if (this.next) {
+      return this.next.execute(request);
+    }
+    return this.handleEndOfChain(request);
+  }
 
-  setNext(handler: Handler<T, K>) {
-    if (handler === this) {
-      return this;
-    }
-    if (this.nextHandler === null) {
-      this.nextHandler = handler;
-      return this;
-    }
-    this.nextHandler.setNext(handler);
+  setNext(handler: Handler<Request, Response>) {
+    if (this.next) this.next.setNext(handler);
+    else this.next = handler;
     return this;
   }
 
-  protected next(request: T): Promise<K | void> {
-    if (!this.nextHandler) return Promise.resolve();
-    return this.nextHandler.handle(request);
-  }
+  protected abstract handleEndOfChain(request: Request): Promise<Response>;
 }

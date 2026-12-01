@@ -8,7 +8,7 @@ type StorageProps = {
 };
 
 export default function StateProvider({ children }: StorageProps) {
-  const [state, dispatch] = useReducer(reducer, {}, initState);
+  const [state, dispatch] = useReducer(reducer, initState());
 
   return (
     <StateContext.Provider value={state}>

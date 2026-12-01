@@ -1,11 +1,10 @@
 import { Handler } from '@shared/infra/Handler';
 import i18n from '@shared/translations';
 import Model from '../models/Model';
-
 import InitEncryptionCmd from '../commands/InitEncryptionCmd';
 import InitTranslationsCmd from '../commands/InitTranslationsCmd';
-
 import { BackwardFacade } from '../services/backward-converters';
+import { IpcRequest, IpcResponse } from '@shared/ipc-types';
 
 export class InitHandler extends Handler<IpcRequest, IpcResponse> {
   private readonly model;
@@ -16,46 +15,27 @@ export class InitHandler extends Handler<IpcRequest, IpcResponse> {
   }
 
   async handle(request: IpcRequest): Promise<IpcResponse> {
-    if (request.type !== 'app:init') return this.next(request);
+    if (request.endpoint !== 'app:init') return this.next(request);
 
-    await new InitTranslationsCmd(request.payload.locale).execute();
+    const payload = request.payload;
+    if (!payload || !('locale' in payload)) {
+      return {
+        endpoint: 'app:init',
+        status: 'fail',
+        payload: { message: 'Invalid payload' }
+      } as any;
+    }
+
+    await new InitTranslationsCmd(payload.locale).execute();
     await new InitEncryptionCmd(this.model).execute();
 
-    // try {
-    //   await BackwardFacade.processAll();
-    // } catch (error) {
-    //   if (typeof error === 'string') return {
-    //     type: request.type,
-    //     status: 'fail',
-    //     payload: { message: error }
-    //   } as IpcResponse;
-
-    //   if (error instanceof Error) return {
-    //     type: request.type,
-    //     status: 'fail',
-    //     payload: {
-    //       message: error.message,
-    //       error,
-    //     },
-    //   } as IpcResponse;
-
-    //   return {
-    //     type: request.type,
-    //     status: 'fail',
-    //     payload: {
-    //       message: String(error),
-    //       error: new Error(String(error))
-    //     }
-    //   } as IpcResponse;
-    // }
-
     return {
-      type: 'app:init',
-      status: 'success',
-      payload: {
-        encryptionsSupported: this.model.encryptionSupported,
-        protected: this.model.encryptionKey !== null,
-      }
-    };
+        endpoint: 'app:init',
+        status: 'success',
+        payload: {
+          encryptionsSupported: this.model.encryptionSupported,
+          protected: this.model.encryptionKey !== null,
+        },
+      } as any;
   }
 }

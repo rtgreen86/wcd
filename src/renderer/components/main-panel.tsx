@@ -7,7 +7,7 @@ import { useDispatch } from '../hooks';
 import LockButton from './LockButton';
 
 export default function MainPanel({ year }: { year: number }) {
-  const dispatch = useDispatch();
+  const dispatch = useDispatch() as any;
 
   return (
     <MainNavBar>

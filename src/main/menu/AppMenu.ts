@@ -19,14 +19,22 @@ const menu = Menu.buildFromTemplate([
 export class AppMenu {
   static handleSignIn() {
     const menu = Menu.getApplicationMenu();
-    menu.getMenuItemById('export').enabled = true;
-    menu.getMenuItemById('import').enabled = true;
+    if (menu) {
+      const exportItem = menu.getMenuItemById('export');
+      const importItem = menu.getMenuItemById('import');
+      if (exportItem) exportItem.enabled = true;
+      if (importItem) importItem.enabled = true;
+    }
   }
 
   static handleSignOut() {
     const menu = Menu.getApplicationMenu();
-    menu.getMenuItemById('export').enabled = false;
-    menu.getMenuItemById('import').enabled = false;
+    if (menu) {
+      const exportItem = menu.getMenuItemById('export');
+      const importItem = menu.getMenuItemById('import');
+      if (exportItem) exportItem.enabled = false;
+      if (importItem) importItem.enabled = false;
+    }
   }
 }
 

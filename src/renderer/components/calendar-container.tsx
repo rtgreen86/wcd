@@ -2,11 +2,12 @@ import React, { useEffect } from 'react';
 import { CalendarLocale, YearCalendar } from '../lib/Calendar';
 import { useDispatch, useStore } from '../hooks';
 import { getMarks, putMarks } from '../api';
+import { State } from '../state/state';
+import { Dispatch } from 'react';
 
 export default function CalendarContainer() {
-  const store = useStore();
-
-  const dispatch = useDispatch();
+  const store = useStore() as State;
+  const dispatch = useDispatch() as Dispatch<any>;
 
   useEffect(() => {
     if (!store.isLoading) return;
@@ -31,7 +32,7 @@ export default function CalendarContainer() {
     }
 
     asyncOp();
-  }, []);
+  }, [dispatch, store]);
 
   useEffect(() => {
     if (!store.isDirty) {
@@ -47,11 +48,12 @@ export default function CalendarContainer() {
         console.error(error);
         return;
       }
+
       dispatch({ type: 'marks/saved' });
     }
 
     asyncOp();
-  }, [ store.marks, store.isDirty ]);
+  }, [dispatch, store]);
 
   const handleClick = (date: string) => {
     dispatch({ type: 'marks/toggle', payload: { [date]: ['red'] } });

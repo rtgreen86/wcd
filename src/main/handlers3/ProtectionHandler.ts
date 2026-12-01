@@ -1,19 +1,31 @@
-import { Handler } from './Handler';
+import Handler from './Handler';
+import { IpcRequest, IpcResponse } from '@shared/ipc-types';
 
 export class ProtectionHandler extends Handler<IpcRequest, IpcResponse> {
-  handle(request: IpcRequest): Promise<void | IpcResponse> {
-    const token = request.payload && 'token' in request.payload
-      ? request.payload.token
+  async execute(request: IpcRequest): Promise<IpcResponse> {
+    const payload = request.payload as any;
+    const token = payload && payload.token
+      ? payload.token
       : null;
 
     const isCorrect = token !== null && token !== '';
 
-    if (isCorrect) return this.next(request);
+    if (isCorrect) {
+      if (this.next) {
+        return this.next.execute(request);
+      } else {
+        return this.handleEndOfChain(request);
+      }
+    }
 
-    return Promise.resolve({
-      type: request.type,
+    return {
+      endpoint: request.endpoint,
       status: 'fail',
       payload: { message: 'Unauthorized' },
-    } as IpcResponse)
+    } as any;
+  }
+
+  protected handleEndOfChain(request: IpcRequest): Promise<IpcResponse> {
+    return Promise.reject(new Error('ProtectionHandler reached end of chain without authorization.'));
   }
 }

@@ -1,20 +1,25 @@
-import { Handler } from './Handler';
+import Handler from './Handler';
+import { IpcRequest, IpcResponse, IpcResponseFor } from '@shared/ipc-types';
 
 export class ExportHandler extends Handler<IpcRequest, IpcResponse> {
-  handle(request: IpcRequest): Promise<void | IpcResponse> {
-    switch(request.type) {
+  async execute(request: IpcRequest): Promise<IpcResponse> {
+    switch(request.endpoint) {
       case 'data:export':
         return this.export();
       case 'data:import':
         return this.import();
       default:
-        return this.next(request);
+        if (this.next) {
+          return this.next.execute(request);
+        } else {
+          return this.handleEndOfChain(request);
+        }
     }
   }
 
   private export() {
     return Promise.resolve({
-      type: 'data:export',
+      endpoint: 'data:export',
       status: 'success',
       payload: undefined,
     } as IpcResponseFor<'data:export'>);
@@ -22,9 +27,13 @@ export class ExportHandler extends Handler<IpcRequest, IpcResponse> {
 
   private import() {
     return Promise.resolve({
-      type: 'data:import',
+      endpoint: 'data:import',
       status: 'success',
       payload: { content: '{}' },
     } as IpcResponseFor<'data:import'>);
+  }
+
+  protected handleEndOfChain(request: IpcRequest): Promise<IpcResponse> {
+    return Promise.reject(new Error(`No handler found for ${request.endpoint}`));
   }
 }

@@ -11,7 +11,7 @@ export enum Key {
 
 // TODO: Implement Unsupported OS case
 
-export async function getSecret(key: Key): Promise<string> {
+export async function getSecret(key: Key): Promise<string | null> {
   const encr = await getEncryptedContent(key);
   if (!encr) return null;
   return safeStorage.decryptString(encr);

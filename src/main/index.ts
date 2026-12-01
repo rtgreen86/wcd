@@ -4,6 +4,7 @@ import './menu/AppMenu';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import SysInfo from './SysInfo';
 import Model from './models/Model';
+import { IpcRequest, IpcResponse } from '@shared/ipc-types';
 
 import { Handler } from '@shared/infra/Handler';
 import { InitHandler } from './handlers/InitHandler';
@@ -35,10 +36,9 @@ const createWindow = () => {
     },
   });
 
-  // and load the index.html of the app.
+  // And load the index.html app.
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
-  // Open the DevTools.
   // mainWindow.webContents.openDevTools();
 };
 
@@ -59,7 +59,11 @@ const handleIpc = (model: Model) => {
     try {
       return await handlers.handle(request);
     } catch (error) {
-      return { type: request.type, status: 'fail', payload: { message: String(error), error: error } };
+      return { 
+        endpoint: request.endpoint,
+        status: 'fail', 
+        payload: { message: String(error), error: error instanceof Error ? error : new Error(String(error)) } 
+      } as any;
     }
   });
 }
@@ -102,7 +106,3 @@ app.on('activate', () => {
     createWindow();
   }
 });
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and import them here.
-

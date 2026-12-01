@@ -18,7 +18,7 @@ export abstract class BaseHandler<T = unknown, K extends null | unknown = unknow
 
   protected executeNext(request?: T): K {
     if (this.next) return this.next.execute(request);
-    else return null;
+    else return null as unknown as K;
   }
 }
 

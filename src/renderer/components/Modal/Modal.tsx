@@ -6,24 +6,24 @@ import { ModalTypes, ModalButtons } from './enums';
 const noop = () => {};
 
 const ModalHeader = ({
-  modalTypes,
+  modalTypes = ModalTypes.None,
   children,
 }: Pick<ModalProps, 'modalTypes' | 'children'>) => (
   <div className="modal-header">
     <h1 className="modal-title fs-5">{children}</h1>
-    {modalTypes & ModalTypes.BlockingModal ? null : <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>}
+    {(modalTypes & ModalTypes.BlockingModal) === 0 ? null : <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>}
   </div>
 );
 
 const ModalFooter = ({
-  modalButtons,
+  modalButtons = ModalButtons.ButtonOK | ModalButtons.ButtonCancel,
   disabled,
   captionOK = 'OK',
   captionCancel = 'Cancel'
 }: Pick<ModalProps, 'modalButtons' | 'disabled' | 'captionOK' | 'captionCancel'>) => (
   <div className="modal-footer">
-    {modalButtons & ModalButtons.ButtonCancel ? <button type="button" className='btn btn-secondary' data-bs-dismiss="modal">{captionCancel}</button> : null}
-    {modalButtons & ModalButtons.ButtonOK ? <button type="submit" className='btn btn-primary' disabled={disabled}>{captionOK}</button>: null}
+    {(modalButtons & ModalButtons.ButtonCancel) !== 0 ? <button type="button" className='btn btn-secondary' data-bs-dismiss="modal">{captionCancel}</button> : null}
+    {(modalButtons & ModalButtons.ButtonOK) !== 0 ? <button type="submit" className='btn btn-primary' disabled={disabled}>{captionOK}</button>: null}
   </div>
 );
 
@@ -57,11 +57,11 @@ export const Modal = ({
   const modalRef = useRef<HTMLDivElement>(null);
 
   const show = () => {
-    if (modalRef.current) BootstrapModal.getInstance(modalRef.current).show();
+    if (modalRef.current) BootstrapModal.getOrCreateInstance(modalRef.current).show();
   };
 
   const hide = () => {
-    if (modalRef.current) BootstrapModal.getInstance(modalRef.current).hide();
+    if (modalRef.current) BootstrapModal.getInstance(modalRef.current)?.hide();
   };
 
   const handleHidden = useCallback((event: ModalEvent) => {
@@ -77,7 +77,7 @@ export const Modal = ({
   useEffect(() => {
     if (modalRef.current) BootstrapModal.getOrCreateInstance(modalRef.current);
     return () => {
-      if (modalRef.current) BootstrapModal.getInstance(modalRef.current).dispose();
+      if (modalRef.current) BootstrapModal.getInstance(modalRef.current)?.dispose();
     };
   }, []);
 

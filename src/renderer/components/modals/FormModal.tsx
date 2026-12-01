@@ -46,10 +46,10 @@ export const FormModal = forwardRef<FormModalRef, FormModalProps>(({
   children,
   ...rest
 }, forwardRef) => {
-  const modalRef = useRef<ModalRef>(null);
+  const modalRef = useRef<FormModalRef>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const submitBtnRef = useRef<HTMLButtonElement>(null);
-  const toggleBtnRef = useRef<HTMLElement>(null);
+  const toggleBtnRef = useRef<HTMLElement | undefined>(undefined);
 
   function show() {
     if (modalRef.current) modalRef.current.show();

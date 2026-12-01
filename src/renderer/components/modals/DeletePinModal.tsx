@@ -77,7 +77,7 @@ export const DeletePinModal = forwardRef<FormModalRef, DeletePinModalProps>(({
     return 'Enter current PIN code to remove.';
   }
 
-  useImperativeHandle(forwardedRef, () => modalRef.current);
+  useImperativeHandle(forwardedRef, () => modalRef.current as FormModalRef);
 
   const isDisabled = disabled || isBusy || pin.length !== pinLength;
 

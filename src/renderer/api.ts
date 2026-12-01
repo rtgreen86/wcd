@@ -1,5 +1,5 @@
 export async function checkPinExists() {
-  const response = await window.electronAPI.ipcRequest({
+  const response = await (window.electronAPI as any).ipcRequest({
     endpoint: 'get:check-has-pin'
   });
 
@@ -11,7 +11,7 @@ export async function checkPinExists() {
 }
 
 export async function getToken(pin: string | null) {
-  const response = await window.electronAPI.ipcRequest({
+  const response = await (window.electronAPI as any).ipcRequest({
     endpoint: 'get:token',
     payload: {
       strings: { pin }
@@ -24,13 +24,13 @@ export async function getToken(pin: string | null) {
 }
 
 export async function signOut() {
-  await window.electronAPI.ipcRequest({
-    endpoint: 'put:reset-tokens'
+  await (window.electronAPI as any).ipcRequest({
+    endpoint: 'auth:sign-out'
   });
 };
 
 export async function setPin(pin: string | null, newPin: string | null) {
-  const response = await window.electronAPI.ipcRequest({
+  const response = await (window.electronAPI as any).ipcRequest({
     endpoint: 'put:pin',
     payload: {
       strings: { pin, newPin }
@@ -40,7 +40,7 @@ export async function setPin(pin: string | null, newPin: string | null) {
 }
 
 export async function removePin(pin: string | null) {
-  const response = await window.electronAPI.ipcRequest({
+  const response = await (window.electronAPI as any).ipcRequest({
     endpoint: 'put:remove-pin',
     payload: {
       strings: { pin }
@@ -54,27 +54,27 @@ export async function exportData() {
 }
 
 export async function importData() {
-  window.electronAPI2.dispatch({ type: "import" });
+  window.electronAPI2.dispatch({ endpoint: 'data:import', payload: { content: '' } });
 }
 
 
-export function getData(token: string, key: string) {
-  return electronAPI3.dispatch({
-    type: 'data:get',
+export async function getData(token: string, key: string) {
+  return window.electronAPI3.dispatch({
+    endpoint: 'data:get',
     payload: { token, key }
   });
 }
 
 export function putData(token: string, key: string, content: string) {
-  return electronAPI3.dispatch({
-    type: 'data:put',
+  return window.electronAPI3.dispatch({
+    endpoint: 'data:put',
     payload: { token, key, content }
   });
 }
 
 export function wipeData(token: string, key: string) {
-  return electronAPI3.dispatch({
-    type: 'data:wipe',
+  return window.electronAPI3.dispatch({
+    endpoint: 'data:wipe',
     payload: { token, key }
   });
 }

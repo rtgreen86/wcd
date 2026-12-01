@@ -1,16 +1,12 @@
 import Handler from './Handler';
+import { IpcRequest, IpcResponse } from '@shared/ipc-types';
 
-type Request = electronAPI.IpcRequest;
-type Response = electronAPI.IpcResponse;
-
-export default class IpcHandler extends Handler<Request, Promise<Response>> {
-  protected handleEndOfChain(request: Request): Promise<Response> {
+export default class IpcHandler extends Handler<IpcRequest, IpcResponse> {
+  protected handleEndOfChain(request: IpcRequest): Promise<IpcResponse> {
     return Promise.resolve({
-      success: false,
-      message: 'No handler',
-      payload: {
-        strings: { endpoint: request.endpoint },
-      }
-    });
+      endpoint: 'app:init', // Default fallback
+      status: 'fail',
+      payload: { message: 'No handler for this request' }
+    } as any);
   }
 }

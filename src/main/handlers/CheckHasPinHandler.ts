@@ -1,22 +1,21 @@
 import PinGuard from '@main/services/PinGuard';
 import IpcHandler from './IpcHandler';
-
-type Request = electronAPI.IpcRequest;
-type Response = electronAPI.IpcResponse;
+import { IpcRequest, IpcResponse } from '@shared/ipc-types';
 
 export default class CheckHasPinHandler extends IpcHandler {
-  override async execute(request: Request): Promise<Response> {
-    if (request.endpoint !== 'get:check-has-pin') {
+  override async execute(request: IpcRequest): Promise<IpcResponse> {
+    if (request.endpoint !== 'auth:get:check-has-pin') {
       return super.execute(request);
     }
 
     const hasPin = await PinGuard.getInstance().isSettedPin();
 
     return {
-      success: true,
+      endpoint: 'auth:get:check-has-pin',
+      status: 'success',
       payload: {
-        flags: { hasPin }
-      }
-    };
+        hasPin,
+      },
+    } as IpcResponse;
   }
 }

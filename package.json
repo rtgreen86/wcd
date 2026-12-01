@@ -3,7 +3,7 @@
   "productName": "Woman Calendar",
   "version": "0.2.1-alpha",
   "description": "Woman calendar application by Malokhatko.",
-  "main": ".webpack/main",
+  "main": ".webpack/main/index.cjs",
   "private": true,
   "scripts": {
     "test": "jest",

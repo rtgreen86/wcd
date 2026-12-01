@@ -1,7 +1,9 @@
-import { Handler } from './Handler';
+import Handler from "../../main/handlers/Handler";
+import { IpcRequest, IpcResponse } from "@shared/ipc-types";
 
-export class UnsupportedHandler extends Handler<IpcRequest, IpcResponse> {
-  handle(request: IpcRequest): Promise<void> {
-    throw new Error(`Unsupported request type ${request.type}.`);
+export default class UnsupportedHandler extends Handler<IpcRequest, IpcResponse> {
+  async handleEndOfChain(request: IpcRequest): Promise<IpcResponse> {
+    throw new Error(`Unsupported request type ${request.endpoint}.`);
   }
 }
+

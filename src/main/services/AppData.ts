@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { buildAppDataPath } from './FileSystemFolders';
-import * as FileSystem from './FileSystem'
+import * as FileSystem from './file-system';
 import * as FileSystemCrypto from './FileSystemCrypto';
 
 export const canRead = (filename: string) => FileSystem.canRead(

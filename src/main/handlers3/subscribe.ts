@@ -1,27 +1,27 @@
-import { ipcMain } from 'electron';
-import Model from '../models/Model';
-import { AuthHandler } from './AuthHandler';
-import { ChangePinHandler } from './ChangePinHandler';
-import { DataHandler } from './DataHandler';
-import { ExportHandler } from './ExportHandler';
-import { Handler } from '@shared/infra/Handler';
-import { InitHandler } from '../handlers/InitHandler';
-import { ProtectionHandler } from './ProtectionHandler';
-import { UnsupportedHandler } from './UnsupportedHandler';
+import { ipcMain } from "electron";
+import { Pipeline } from "@shared/infrastructure";
 
-export function subscribe(model: Model) {
-  const handlers = Handler.chain([
-    new InitHandler(model),
+import Handler from "./Handler";
+import { CheckHasPinHandler } from "./CheckHasPinHandler";
+import { PinHandler } from "./PinHandler";
+import { ProtectionHandler } from "./ProtectionHandler";
+import { ExportHandler } from "./ExportHandler";
+import { IpcRequest } from "@shared/ipc-types";
 
-    // new AuthHandler(),
-    // new ProtectionHandler(),
-    // new ChangePinHandler(),
-    // new DataHandler(model),
-    // new ExportHandler(),
-    // new UnsupportedHandler(),
+export function subscribe() {
+  const handlers = Handler.CreateChain<IpcRequest, any>([
+    new CheckHasPinHandler(),
+    new ProtectionHandler(),
+    new PinHandler(),
   ]);
 
-  ipcMain.handle('ipc-dispatch', (event, request: IpcRequest) => {
-    return handlers.handle(request);
-  });
+  if (handlers) {
+    ipcMain.handle("ipc-request", (event, request: IpcRequest) => handlers.execute(request));
+  }
+
+  const pipeline = new Pipeline<IpcRequest, void>([
+    new ExportHandler(),
+  ]);
+
+  ipcMain.handle("ipc-request-2", (event, request: IpcRequest) => pipeline.execute(request));
 }
