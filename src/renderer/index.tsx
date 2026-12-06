@@ -29,16 +29,15 @@
 import 'bootstrap/dist/css/bootstrap.css';
 import './lib/GoogleIcons';
 import './styles/styles.css';
-
-import React from 'react';
 import ReactDOM from 'react-dom/client';
-
 import App from './App';
 
 console.log('👋 This message is being logged by "renderer.js", included via webpack');
 
 // Next https://redux.js.org/tutorials/essentials/part-6-performance-normalization#normalizing-data
 
-const container: Element = document.getElementById('app');
-const root: ReactDOM.Root = ReactDOM.createRoot(container);
-root.render(<App />);
+const container: Element | null = document.getElementById('app');
+if (container) {
+  const root: ReactDOM.Root = ReactDOM.createRoot(container);
+  root.render(<App />);
+}

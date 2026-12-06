@@ -1,25 +1,23 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2022", "DOM", "ESNext"],
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "allowJs": true,
-    "module": "commonjs",
     "skipLibCheck": true,
     "esModuleInterop": true,
     "noImplicitAny": true,
     "sourceMap": true,
-    "baseUrl": ".",
-    "outDir": "dist",
-    "moduleResolution": "node",
     "resolveJsonModule": true,
+    "baseUrl": ".",
     "paths": {
       "@shared/*": ["src/shared/*"],
       "@main/*": ["src/main/*"],
       "@api/*": ["src/renderer/api/*"],
-      "@components/*": ["src/renderer/components/*"],
-      "*": ["node_modules/*"]
-    },
-    "jsx": "react-jsx",
+      "@components/*": ["src/renderer/components/*"]
+    }
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*", "*.ts", "*.mts"]
 }
