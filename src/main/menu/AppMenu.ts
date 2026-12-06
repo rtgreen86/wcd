@@ -1,6 +1,7 @@
-import { Menu } from 'electron';
+import { app, Menu } from 'electron';
 
 const isMac = process.platform === 'darwin';
+const isDebug = !app.isPackaged;
 
 const menu = Menu.buildFromTemplate([
   ...(isMac ? [{ role: 'appMenu' as const }] : []),
@@ -13,26 +14,24 @@ const menu = Menu.buildFromTemplate([
       isMac ? { role: 'close' } : { role: 'quit' }
     ]
   },
-  { role: 'viewMenu' },
+  ...(isDebug ? [{ role: 'viewMenu' as const }] : []),
 ]);
 
 export class AppMenu {
   static handleSignIn() {
-    if (!isMac) return;
     const menu = Menu.getApplicationMenu();
-    menu.getMenuItemById('export').enabled = true;
-    menu.getMenuItemById('import').enabled = true;
+    // menu.getMenuItemById('export').enabled = true;
+    // menu.getMenuItemById('import').enabled = true;
   }
 
   static handleSignOut() {
-    if (!isMac) return;
     const menu = Menu.getApplicationMenu();
-    menu.getMenuItemById('export').enabled = false;
-    menu.getMenuItemById('import').enabled = false;
+    // menu.getMenuItemById('export').enabled = false;
+    // menu.getMenuItemById('import').enabled = false;
   }
 }
 
-if (isMac) Menu.setApplicationMenu(menu);
-else Menu.setApplicationMenu(null);
+Menu.setApplicationMenu(menu);
+// else Menu.setApplicationMenu(null);
 
 export default AppMenu;
