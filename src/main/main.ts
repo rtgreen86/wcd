@@ -1,12 +1,10 @@
+import path from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import './menu/AppMenu';
 import SysInfo from './SysInfo';
 import { subscribeHandlers } from './handlers/subscription';
 import Model from './models/Model';
 import { subscribe } from './handlers3/subscribe';
-
-declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
-declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 
 const fillAboutPanel = () => {
   app.setAboutPanelOptions({
@@ -28,15 +26,21 @@ const createWindow = () => {
     height: 600,
     // autoHideMenuBar: true,
     webPreferences: {
-      preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
   // and load the index.html of the app.
-  mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+  } else {
+    mainWindow.loadFile(
+      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
+    );
+  }
 
   // Open the DevTools.
-  // mainWindow.webContents.openDevTools();
+  mainWindow.webContents.openDevTools();
 };
 
 // This method will be called when Electron has finished
