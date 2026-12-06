@@ -13,6 +13,8 @@ const packageJSON = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 );
 
+const setupExe = `${String(packageJSON.productName).toLowerCase().replaceAll(' ', '_')}_${packageJSON.version}.exe`;
+
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
@@ -37,7 +39,7 @@ const config: ForgeConfig = {
       noMsi: true,
       // maker-squirrel passes `setupExe` to the installer as-is (no
       // `${...}` templating), so the name is built here from package.json.
-      setupExe: `${packageJSON.productName} ${packageJSON.version}.exe`,
+      setupExe,
       setupIcon: 'images/icon.ico'
     }),
     new MakerZIP({}, ['darwin']),
