@@ -35,9 +35,9 @@ export default function SettingsScreen() {
         </section>
 
         <section>
-          <button onClick={handleExport}>Export</button>
-          <button onClick={handleImport}>Import</button>
-          <button onClick={handleWipe}>Wipe</button>
+          <button onClick={handleExport} disabled>Export</button>
+          <button onClick={handleImport} disabled>Import</button>
+          <button onClick={handleWipe} disabled>Wipe</button>
         </section>
 
         <section>
