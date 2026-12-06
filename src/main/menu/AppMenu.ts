@@ -18,18 +18,21 @@ const menu = Menu.buildFromTemplate([
 
 export class AppMenu {
   static handleSignIn() {
+    if (!isMac) return;
     const menu = Menu.getApplicationMenu();
     menu.getMenuItemById('export').enabled = true;
     menu.getMenuItemById('import').enabled = true;
   }
 
   static handleSignOut() {
+    if (!isMac) return;
     const menu = Menu.getApplicationMenu();
     menu.getMenuItemById('export').enabled = false;
     menu.getMenuItemById('import').enabled = false;
   }
 }
 
-Menu.setApplicationMenu(menu);
+if (isMac) Menu.setApplicationMenu(menu);
+else Menu.setApplicationMenu(null);
 
 export default AppMenu;
