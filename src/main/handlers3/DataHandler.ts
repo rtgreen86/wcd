@@ -49,7 +49,7 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
         payload: { content }
       };
     } catch (error) {
-      if (error.code === 'ENOENT') return {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {
         type: 'data:get',
         status: 'success',
         payload: { content: '' }
@@ -58,7 +58,7 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
       return {
         type: 'data:get',
         status: 'fail',
-        payload: { error, message: 'data:get error.' }
+        payload: { error: (error as Error), message: 'data:get error.' }
       }
     }
   }
@@ -87,11 +87,16 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
 
     try {
       await FileSystem.putAppDataEncryptedFile(filename, fsKey, content);
+      return {
+        type: 'data:put',
+        status: 'success',
+        payload: undefined,
+      }
     } catch (error) {
       return {
         type: 'data:put',
         status: 'fail',
-        payload: { error, message: 'data:put error.' }
+        payload: { error: (error as Error), message: 'data:put error.' }
       };
     }
   }
@@ -129,7 +134,7 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
       return {
         type: 'data:wipe',
         status: 'fail',
-        payload: { error, message: 'data:wipe error.' }
+        payload: { error: (error as Error), message: 'data:wipe error.' }
       };
     }
   }

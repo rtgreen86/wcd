@@ -21,6 +21,6 @@ export function subscribe(model: Model) {
   ]);
 
   ipcMain.handle('ipc-dispatch', (event, request: IpcRequest) => {
-    return handlers.handle(request);
+    return handlers!.handle(request);
   });
 }
