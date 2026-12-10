@@ -1,0 +1,298 @@
+# Структура проекта Woman Calendar
+
+Описание структуры проекта `woman-calendar-by-malokhatko` (v0.2.3-alpha).
+
+## Назначение и стек
+
+Настольное приложение-календарь для Windows/Linux/macOS на **Electron** + **React**.
+
+- **Оболочка:** Electron, Electron Forge (сборщик/паковщик), Vite как бандлер для main / preload / renderer.
+- **UI:** React 19, react-router-dom (`MemoryRouter`), Bootstrap 5, собственные CSS-модули и стили.
+- **Состояние:** собственный mini-Store на React Context + reducer + actions (без Redux), операции с наборами — через `src/lib/set-op`.
+- **Безопасность:** шифрование файлов AES-192-CBC (`node:crypto` в main), хранение секретов через `keytar`, PIN-защита.
+- **Язык/инфраструктура:** TypeScript 5, Jest (+ Testing Library), oxlint / oxfmt.
+- **Локализация:** i18next / react-i18next (кии `i18next-cli`).
+
+## Дерево каталогов (верхний уровень)
+
+```
+wcd/
+├── __mocks__/            # моки для Jest: electronMock.js, styleMock.js
+├── doc/                  # документация проекта (features/, planes/, protection.txt)
+├── images/               # иконки приложения для установщиков (.ico и пр.)
+├── node_modules/         # зависимости
+├── out/                  # артефакты сборки electron-forge (packaged-приложение)
+├── .vite/                # скомпилированный бандл main/preload/renderer (entry "main" в package.json → .vite/build/main.cjs)
+├── src/                  # весь исходный код приложения (см. ниже)
+├── .babelrc              # конфиг Babel (ts-jest / тесты)
+├── .oxfmtrc.json         # конфиг форматтера oxfmt
+├── .oxlintrc.json        # конфиг линтера oxlint
+├── const.ts              # APPLICATION_NAME — имя приложения из package.json
+├── forge.config.mts      # конфиг electron-forge ( makers, плагины Vite/Fuses/AutoUnpackNatives )
+├── index.html            # HTML-оболочка renderer (точка монтирования React, CSP)
+├── jest.config.js        # конфиг Jest
+├── package.json          # скрипты и зависимости
+├── tsconfig.json         # TypeScript + пути-алиасы (@shared, @main, @api, @components)
+└── vite.{main,preload,renderer}.config.mts  # конфиги Vite для трёх слоёв Electron
+```
+
+## Структура `src/`
+
+Проект следует классической для Electron архитектуре **три слоя процессов**: `main` (главный процесс), `preload` (безопасный мост), `renderer` (UI в Chromium-окне). Плюс два каталога, не привязанных к одному слою: `shared` (общий код) и `types` (глобальные объявления типов).
+
+```
+src/
+├── main/            # Главный процесс Electron
+├── preload/         # Preload-скрипт — мост между main и renderer
+├── renderer/        # React-приложение (UI)
+├── shared/          # Общий код, используемый несколькими слоями
+├── lib/             # Чистые утилиты без зависимостей от Electron/React
+└── types/           # Глобальные TypeScript-декларации (.d.ts)
+```
+
+### `src/main/` — главный процесс
+
+Точка входа: **`main.ts`**. Создаёт окно `BrowserWindow`, подключает preload, регистрирует меню и IPC-обработчики.
+
+| Модуль | Назначение |
+|---|---|
+| `main.ts` | Жизненный цикл приложения: `whenReady()` → подписка на IPC → создание окна; загрузка URL в dev-режиме или файла в production |
+| `SysInfo.js` | Сведения о системе для панели About |
+| `CONST.ts` | Константы main-процесса: имя шифрованного файла (`marks.json.enc`), параметры AES (алгоритм, размеры IV/ключа), лимиты попыток разблокировки PIN, имя сервиса keytar, длина токена |
+| `menu/AppMenu.ts` | Меню приложения |
+| `models/Model.ts` | Общее состояние main-процесса: `data`, `fsKey` (ключ расшифровки файла), `sessionTokens` (множество активных сессионных токенов). Один экземпляр создаётся в `main.ts` и передаётся всем обработчикам |
+| `models/commands/` | Команды импорта/экспорта данных (`Import.ts`, `Export.ts`) + тесты |
+| `services/` | Сервисный слой: **`FileSystem.ts`** (шифрованные чтение/запись файлов в каталоге application data), **`SecureStorage.ts`** (keytar: get/put/remove secret), **`PinGuard.ts`**, **`DataStorage.ts`** (обёртка FileSystem для основного файла данных), **`tokens.ts`**, **`fileSystemKey.ts`** (генерация/получение ключа файловой системы), **`backward-converters/`** (`BackwardFacade`, конвертер `rename-marks`) — миграция старых форматов данных |
+| `handlers/` | **IPC-обработка версии 1–2** (устаревает): `IpcHandler` — базовый абстрактный обработчик по цепочке ответственности (`Handler.CreateChain`), `CheckHasPinHandler`, `PinHandler`, `ProtectionHandler`, `ExportHandler`; точка подписки — **`subscription.ts`** |
+| `handlers3/` | **IPC-обработка версии 3** (текущая): `Handler<T,K>` — абстрактный обработчик с асинхронной цепочкой (`Handler.chain`), `AuthHandler`, `InitHandler`, `ProtectionHandler`, `ChangePinHandler`, `DataHandler`, `ExportHandler`, `UnsupportedHandler`; точка подписки — **`subscribe.ts`** |
+
+### `src/preload/` — мост процессов
+
+Единственный файл: **`preload.ts`**. Через `contextBridge.exposeInMainWorld` exposes renderer'у три API разных поколений:
+
+- `window.electronAPI` → канал `ipc-request` (v1; типизирован в `src/types/electron-api.d.ts`)
+- `window.electronAPI2` → канал `ipc-request-2` (v2)
+- `window.electronAPI3` → канал `ipc-dispatch` (v3, типизированный; типы в `src/shared/types/ipc.d.ts`)
+
+### `src/renderer/` — React UI
+
+Точка входа: **`index.tsx`** (монтирует `<App />` в `#app`), маршрутизация — **`App.tsx`**:
+
+| Маршрут | Экран |
+|---|---|
+| `/lock` | `LockScreen` — ввод PIN при блокировке |
+| `/app` | `MainScreen` под `RequireAuth` → внутри `CalendarScreen` (основной) |
+| `/settings` | `SettingsScreen` |
+| `*` (прочее) | `InitScreen` — первичная инициализация/вход по PIN |
+
+Верхний уровень: `<AuthProvider>` + `<StateProvder>` + `<MemoryRouter>`.
+
+Подкаталоги и модули:
+
+- **`api.ts`** — тонкий слой-фасад над `window.electronAPI*`: функции `checkPinExists`, `getToken`, `setPin`, `removePin`, `signOut`, `exportData`, `importData` (через v1/v2) и `init`, `getData`, `putData`, `wipeData`, `getMarks`, `putMarks`, `wipeMarks` (через v3).
+- **`actions/`** — определения экшенов: `action.ts` (типы), `action-creators.ts` (фабрики), `index.ts`. Экшены вида `year/increment`, `marks/toggle`, `marks/loaded`.
+- **`reducers/reducer.ts`** — чистый reducer, использующий операции над множествами из `src/lib/set-op` (`union`, `diff`, `symDiff`).
+- **`state/state.ts`** — форма состояния: `year`, `marks: {[date]: string[]}`, `isLoading`, `isDirty`.
+- **`contexts/`** — React-контексты: `AuthContext` (токен), `state-context/` (`StateContext` + `DispatchContext` — самодельный store).
+- **`hooks/`** — `useAuth` (логин/логаут поверх контекста и api), хуки `useStore`/`useDispatch`, `state.ts`.
+- **`components/`** — UI-компоненты:
+  - `screens/` — экраны (`InitScreen`, `LockScreen`, `MainScreen`, `CalendarScreen`, `SettingsScreen`);
+  - `modals/` и `containers/modals/` — модальные окна (`SetPinModal`, `DeletePinModal`, `ModalRequestPIN`, `FormModal`, `MessageBox`…);
+  - `controls/`, `Modal/` — базовые контролы (кнопки, поля ввода, заголовки/подвалы модалок);
+  - `panels/` — панели (`PinCodePanel`);
+  - `Form/` — формы (`InputPIN`);
+  - корневые: `AuthProvider.tsx`, `RequireAuth.tsx`, `calendar-container.tsx` (связывает store и API: загрузка/сохранение отметок), `LoginForm.tsx`, `LockButton.tsx`, `PinInput.tsx`, `Spinner.tsx`, `main-panel.tsx`, `back-panel.jsx`;
+  - `state-provider/state-provider.tsx` — провайдер mini-store.
+- **`lib/`** — переиспользуемые UI-библиотеки:
+  - **`Calendar/`** — библиотека календаря (год/месяц, дни недели, сетка, локализация): `index.ts`, `MonthCalendar`, `YearCalendar`, `DaysGrid`, `WeekDays`, `CalendarLocale`, `IntlWrapper.js`, утилиты, константы + snapshot-тесты;
+  - **`UIKit/`** — набор компонентов UI-кита (Toolbar, nav-item, main-nav-bar…) со своими стилями;
+  - **`GoogleIcons/`** — подключение Material Icons.
+- **`styles/styles.css`** — глобальные стили приложения.
+
+### `src/shared/` — общий код
+
+Каталог для кода и типов, которые используются **и main-процессом, и renderer'ом**. Доступен по алиасу `@shared`.
+
+| Модуль | Назначение |
+|---|---|
+| `infrastructure/Command.ts` | Интерфейс команды (`execute`, опционально `undo`) |
+| `infrastructure/Pipeline.ts` | Реализация паттерна «Цепочка ответственности» (`BaseHandler`, `Pipeline`) — используется обработчиками main-процесса (например, `handlers/subscription.ts` строит `Pipeline` с `ExportHandler`) |
+| `infrastructure/index.ts` | Точка реэкспорта |
+| `const.ts` | Общие константы: `PIN_LENGTH = 4` |
+| `types/ipc.d.ts` | **Контракт IPC v3**: глобальные типы `IpcRequest`/`IpcResponse` для каналов `auth:*` и `data:*`, а также интерфейс `ElectronAPI3`. Используется одновременно main-процессом (`handlers3`) и renderer'ом (`api.ts`) |
+
+### `src/lib/` — чистые утилиты
+
+- **`set-op/`** — операторы над множествами (`union`, `diff`, `symDiff`), покрытые тестами (`set-ops.spec.ts`). Используется reducer'ом в `renderer/reducers`. Не зависит от Electron и React.
+
+### `src/types/` — глобальные объявления типов
+
+Ambient-типы, подключённые через tsconfig во весь проект:
+
+- **`electron-api.d.ts`** — типизация legacy API v1/v2: namespaces `electronAPI` (`IpcRequest` с полем `endpoint`, `IpcPayload`, `IpcResponse`) и `WCD` (`Request = ExportRequest | ImportRequest`).
+- **`interface.d.ts`** — интерфейс `ElectronAPI2` + глобальное объявление на `Window`.
+- **`declarations.d.ts`** — прочие объявления.
+
+## Связь модулей и поток данных
+
+### Общая схема слоёв
+
+```
+┌────────────── Renderer (Chromium) ──────────────┐
+│ index.tsx → App.tsx (routes, AuthProvider,      │
+│   StateProvider)                                │
+│ components/ ── uses ── hooks/ ── api.ts         │
+│                              │ window.electronAPI*│
+├──────── Preload ─────────────┼──────────────────┤
+│ preload.ts: contextBridge.exposeInMainWorld()   │
+│   electronAPI  → ipcRenderer.invoke('ipc-request')    │
+│   electronAPI2 → ipcRenderer.invoke('ipc-request-2')  │
+│   electronAPI3 → ipcRenderer.invoke('ipc-dispatch')   │
+├────────────── Main (Node.js) ──────────────────┤
+│ ipcMain.handle(...) ← handlers/ + handlers3/     │
+│   handlers3: цепочка Auth→Init→Protection→      │
+│     ChangePin→Data→Export→Unsupported           │
+│ services/ (FileSystem, SecureStorage/keytar,    │
+│   PinGuard, DataStorage, tokens)                │
+│ models/Model — общее состояние (fsKey, сессии)  │
+└─────────────────────────────────────────────────┘
+```
+
+### Три поколения IPC API
+
+В проекте параллельно сосуществуют **три версии** межпроцессного API — видна незавершённая миграция на v3:
+
+1. **v1 (`electronAPI`, канал `ipc-request`)** — запросы по строковому `endpoint` с типизированными payload-контейнерами (strings/numbers/flags/data). main: `handlers/subscription.ts` → цепочка `CheckHasPinHandler → ProtectionHandler → PinHandler` (синхронная, паттерн «Цепочка ответственности» через локальный `Handler` и общий `Pipeline`).
+2. **v2 (`electronAPI2`, канал `ipc-request-2`)** — импорто/экспорт: `{ type: 'export' | 'import' }`. main: `subscription.ts` → `Pipeline([ExportHandler])`.
+3. **v3 (`electronAPI3`, канал `ipc-dispatch`)** — типизированные запросы `{type, payload}` по контракту `src/shared/types/ipc.d.ts` (типизация `auth:*`, `data:*` и ответ `{status: 'success'|'fail', payload}`). main: `handlers3/subscribe.ts` → асинхронная цепочка обработчиков; каждый хендлер через switch по типу запроса отдаёт управление дальше или завершает цепочку ответом.
+
+### Внутренние связи renderer'а
+
+```
+App.tsx
+ ├─ AuthProvider (AuthContext, токен) ← useAuth() ← api.ts (getToken/signOut)
+ └─ StateProvder → StateContext/DispatchContext ← hooks/useStore, useDispatch
+     reducer.ts (pure) ← actions/
+        └── uses lib/set-op (union/diff/symDiff)
+calendar-container.tsx  — «клетка» между store и api:
+     getMarks()  при isLoading → dispatch marks/loaded
+     putMarks()  при isDirty   → dispatch marks/saved
+     клик по дате              → dispatch marks/toggle
+ screens / modals / controls — отображение и ввод; доступ к main-данным
+ только через api.ts (никогда не обращаются к Node API напрямую).
+```
+
+### Общие зависимости
+
+- **`src/shared/infrastructure`** — паттерны «Цепочка ответственности» (`Pipeline`/`Command`), используемые main-процессом. Аналогичный по смыслу базовый `Handler` определён отдельно в `main/handlers3` (асинхронная версия) и в `main/handlers` (синхронная).
+- **`src/shared/types/ipc.d.ts`** — единый источник правды для типов IPC v3: импортируется косвенно глобально (`declare global`) и main, и renderer'ом.
+- **`src/lib/set-op`** — единственная утилита общего назначения вне Electron; зависит только от чистых вычислений.
+- **`src/types/*.d.ts`** — глобальные типы legacy-API, доступны всем слоям без импортов.
+
+### Aliases TypeScript и Vite
+
+| Алиас | Цель (tsconfig `paths`) | Где используется |
+|---|---|---|
+| `@shared/*` | `src/shared/*` | main (`handlers/subscription.ts`), renderer, конфиги Vite |
+| `@main/*` | `src/main/*` | только TypeScript-код (vite.main.config.mts) |
+| `@api/*` | `src/renderer/api/*` | renderer |
+| `@components/*` | `src/renderer/components/*` | renderer (Vite + tsconfig) |
+
+Алиасы продублированы в трёх местах: `tsconfig.json`, `vite.renderer.config.mts` и `vite.main.config.mts` — при добавлении нового слоя/путь-алиасов нужно обновлять все три.
+
+## Сборка и конфиги
+
+- **Electron Forge** (`forge.config.mts`): плагин Vite собирает два entry для main/preload и renderer-проект `main_window`; плагины Fuses (безопасность) и AutoUnpackNatives (keytar как native-модуль, должен лежать вне asar). Артефакты → `out/`, скомпилированный бандл main/preload → `.vite/` (отсюда `"main": ".vite/build/main.cjs"` в package.json).
+- **Vite**: три отдельных конфига для слоёв; renderer собирает `index.html`.
+- **Jest** (`jest.config.js`, `__mocks__/`): тесты лежат рядом с кодом (`*.spec.ts(x)`, `*.test.js(x)`) + snapshot-тесты в `lib/Calendar/components/__snapshots__`.
+
+## Ключевые наблюдения о структуре
+
+1. **Слоистость строгая:** renderer никогда не трогает Node API — только через preload-мост (`window.electronAPI*`); main не имеет прямого доступа к UI.
+2. **Две системы IPC** (устаревшая `handlers`/`electron-api.d.ts` и актуальная `handlers3`/`shared/types/ipc.d.ts`) сосуществуют; renderer'ом (`api.ts`, `calendar-container.tsx`) вызываются обе. Миграция на v3 ведётся постепенно.
+3. **Нет классического state-менеджера:** вместо Redux — Context + reducer + action creators, с флагом `isDirty` для отложенной записи отметок на диск.
+4. **Общий код вынесен осознанно** в `src/shared/` (типы IPC и инфраструктура цепочек) и `src/lib/` (чистые утилиты), чтобы избегать дублирования между main и renderer.
+5. **Константы разнесены по слоям:** `main/CONST.ts` (шифрование, PIN, keytar), `shared/const.ts` (`PIN_LENGTH`), корневой `const.ts` (имя приложения) — единого центрального места для констант нет.
+6. **Планируется feature-based реорганизация renderer'а** (см. раздел «Планируемая структура `src/renderer`»): плоский `components/` заменится на `features/<feature>/` + общий UI-кит в `components/`. До завершения миграции описанное выше текущее дерево остаётся актуальным.
+
+## Планируемая структура `src/renderer`: feature-based организация (features/)
+
+Статус: **план, не реализован**. Текущее дерево из раздела «Структура `src/`» остаётся в силе до завершения миграции. Цель — разгрузить плоский каталог `components/` и связать код с бизнес-функциями приложения.
+
+### Принципы
+
+1. **Feature — самодостаточная единица** UI + логики, живущая в собственном каталоге `src/renderer/features/<feature-name>/`.
+2. **Общие компоненты выносятся в `src/renderer/components/`.** После реорганизации этот каталог становится только общим UI-китом (кнопки, поля ввода, базовая модалка) — без бизнес-логики и без обращений к `window.electronAPI*`.
+3. **Feature не импортирует из других feature.** Если код нужен двум фичам — он либо переезжает в `components/` (UI), либо в store-слой (`state/`, `contexts/`, `hooks/`) — на уровень приложения.
+4. У каждой feature есть точка входа `index.ts`, наружу экспортируется только нужное остальным (экран, провайдер, хук).
+5. Тесты лежат рядом с кодом внутри каталога фичи (как сейчас: `*.spec.*` / `*.test.*`).
+
+### Целевое дерево (предложение)
+
+```
+src/renderer/
+├── index.tsx                  # точка монтирования
+├── App.tsx                    # каркас приложения: маршруты + провайдеры
+├── components/                # общий UI-кит (shared между features)
+│   ├── controls/              # Button, InputPin, ModalButtonClose…
+│   └── Modal/                 # новая controlled-реализация модалки
+├── features/                  # фичи приложения
+│   ├── auth/                  # вход по PIN / выход
+│   ├── init/                  # первый запуск, установка PIN
+│   ├── lock/                  # экран блокировки, запрос PIN
+│   ├── calendar/              # календарь и отметки
+│   └── settings/              # экспорт / импорт / wipe
+├── state/  actions/  reducers/  contexts/  hooks/   # общий store уровня приложения
+├── lib/                       # независимые библиотеки: Calendar, UIKit, GoogleIcons
+└── styles/
+```
+
+Структура внутри фичи (соглашение):
+
+```
+features/<feature>/
+├── components/                # приватные компоненты фичи
+├── hooks/                     # фичевые хуки (например useAuth → features/auth/hooks/)
+├── api.ts                     # обращения к main-процессу, относящиеся к фиче
+└── index.ts                   # публичный API фичи
+```
+
+### Соответствие «текущее → целевое»
+
+| Текущий модуль | Целевое место |
+|---|---|
+| `components/screens/InitScreen` | `features/init/` |
+| `components/LoginForm`, `components/PinInput`, `contexts/AuthContext.ts`, `hooks/useAuth.ts` + auth-часть `api.ts` (`getToken`, `signOut`, `checkPinExists`) | `features/auth/` |
+| `components/screens/LockScreen`, `components/modals/ModalRequestPIN` | `features/lock/` |
+| `components/screens/CalendarScreen`, `calendar-container.tsx`, календарные modals | `features/calendar/` (использует `lib/Calendar`) |
+| `components/screens/SettingsScreen`, export/import-часть `api.ts` | `features/settings/` |
+| `components/SetPinModal`, `DeletePinModal`, `containers/modals/ModalChangePIN` | `features/auth/` или `features/init/` (решить при миграции) |
+| `components/controls/`, `components/Modal/`, `components/Spinner` | остаются в `src/renderer/components/` (общий UI-кит) |
+| `state/`, `actions/`, `reducers/`, `contexts/state-context/`, `hooks/state.ts` | остаются на уровне приложения — store общий для всех фич |
+
+### Что считать «общим компонентом» для `components/`
+
+- Переиспользуется двумя и более фичами;
+- Не содержит бизнес-семантики (не знает про PIN, токены, отметки);
+- Не обращается напрямую к `electronAPI*` — только через props/callbacks.
+
+Компонент, живущий в одной фиче, сначала размещается во внутреннем `features/<feature>/components/`; при появлении второго потребителя его поднимают наверх в `components/`.
+
+### Влияние на конфигурацию (при реализации)
+
+- **`tsconfig.json`** — добавить алиас для фич, если будут абсолютные импорты (например `"@features/*": ["src/renderer/features/*"]`). Существующие `@components/*`, `@api/*` продолжают работать; импорт из `App.tsx` на `@components/screens/InitScreen` требует правки.
+- **`vite.renderer.config.mts`** — продублировать новый алиас в `resolve.alias`.
+- **`jest.config.js`** — новые алиасы добавить в `moduleNameMapper` (сейчас там замаплены только `@shared`, `@main`; тесты фич с относительными импортами не затронуты).
+
+### Открытые вопросы (нужно решить до миграции)
+
+1. Делить ли глобальный `api.ts` на срезы по фичам, или оставить как общий транспортный слой? Рекомендация: каждое обращение к IPC привязать к фиче-владельцу данных.
+2. Конвенция именования каталогов feature: kebab-case (`features/calendar-screen`) или camelCase/короткие имена (`features/calendar`)?
+3. Использовать ли `index.ts` как обязательный баррель каждой фичи и алиас `@features/*`, или ограничиться относительными импортами?
+4. Судьба легаси `components/modals/` — в свете плана из [`doc/planes/improve-modals.md`](./planes/improve-modals.md): базовая `Modal/` остаётся в `components/`, а бизнес-модалки (`SetPinModal`, `DeletePinModal`) переезжают внутрь своих фич с переходом на controlled-API.
+5. Куда мигрировать компоненты `back-panel.jsx`, `main-panel.tsx` — сейчас они не привязаны к маршрутам явно.
+
+### Связь с существующей документацией
+
+- [`doc/features/button.md`](./features/button.md), [`doc/features/modal.md`](./features/modal.md) — компонентная документация текущих UI-примитивов; после реорганизации разделы «Где находится» актуализировать.
+- [`doc/planes/improve-modals.md`](./planes/improve-modals.md) — план рефакторинга модалок, который логично выполнять одновременно с feature-миграцией.
