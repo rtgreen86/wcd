@@ -2,7 +2,6 @@ import { useState, forwardRef, useRef, useImperativeHandle } from 'react';
 import FormModal, { FormModalProps, FormModalRef } from './FormModal';
 import { ModalEvent } from './Modal';
 import InputPin from '../controls/InputPin';
-import { ButtonStyle } from '../controls/Button';
 import { removePin } from '../../api';
 
 const pinLength = 4;
@@ -17,7 +16,7 @@ export const DeletePinModal = forwardRef<FormModalRef, DeletePinModalProps>(({
   id,
   title = 'Delete PIN',
   submitCaption = 'Delete',
-  submitButtonStyle = 'danger' as ButtonStyle,
+  submitButtonStyle = 'btn-danger',
   disabled = false,
   onApply = () => undefined,
   onShown = () => undefined,
@@ -82,7 +81,7 @@ export const DeletePinModal = forwardRef<FormModalRef, DeletePinModalProps>(({
   const isDisabled = disabled || isBusy || pin.length !== pinLength;
 
   return (
-    <FormModal ref={modalRef} id={id} title={title} submitCaption={submitCaption} submitButtonStyle={submitButtonStyle as ButtonStyle} disabled={isDisabled} onShown={handleShown} onApply={handleApply} onHide={handleHide} onHidden={handleHidden}>
+    <FormModal ref={modalRef} id={id} title={title} submitCaption={submitCaption} submitButtonStyle={submitButtonStyle} disabled={isDisabled} onShown={handleShown} onApply={handleApply} onHide={handleHide} onHidden={handleHidden}>
       <p>{getMessage()}</p>
       <InputPin ref={pinRef} name="pin-1" maxLength={pinLength} value={pin} onChange={setPin} disabled={isBusy}></InputPin>
     </FormModal>

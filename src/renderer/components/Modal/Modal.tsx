@@ -2,6 +2,7 @@ import { useRef, useEffect, useCallback } from 'react';
 import { Modal as BootstrapModal } from 'bootstrap';
 import { ModalProps, ModalEvent } from './types';
 import { ModalTypes, ModalButtons } from './enums';
+import Button from '../Button';
 
 const noop = () => {};
 
@@ -22,8 +23,8 @@ const ModalFooter = ({
   captionCancel = 'Cancel'
 }: Pick<ModalProps, 'modalButtons' | 'disabled' | 'captionOK' | 'captionCancel'>) => (
   <div className="modal-footer">
-    {modalButtons & ModalButtons.ButtonCancel ? <button type="button" className='btn btn-secondary' data-bs-dismiss="modal">{captionCancel}</button> : null}
-    {modalButtons & ModalButtons.ButtonOK ? <button type="submit" className='btn btn-primary' disabled={disabled}>{captionOK}</button>: null}
+    {modalButtons & ModalButtons.ButtonCancel ? <Button type="button" className='btn-secondary' data-bs-dismiss="modal">{captionCancel}</Button> : null}
+    {modalButtons & ModalButtons.ButtonOK ? <Button type="submit" className='btn-primary' disabled={disabled}>{captionOK}</Button>: null}
   </div>
 );
 

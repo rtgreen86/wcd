@@ -18,7 +18,7 @@
 ```
 wcd/
 ├── __mocks__/            # моки для Jest: electronMock.js, styleMock.js
-├── doc/                  # документация проекта (features/, planes/, protection.txt)
+├── doc/                  # документация проекта (components/, features/, planes/, protection.txt)
 ├── images/               # иконки приложения для установщиков (.ico и пр.)
 ├── node_modules/         # зависимости
 ├── out/                  # артефакты сборки electron-forge (packaged-приложение)
@@ -294,5 +294,5 @@ features/<feature>/
 
 ### Связь с существующей документацией
 
-- [`doc/features/button.md`](./features/button.md), [`doc/features/modal.md`](./features/modal.md) — компонентная документация текущих UI-примитивов; после реорганизации разделы «Где находится» актуализировать.
+- [`doc/components/button.md`](./components/button.md) — компонентная документация Button (перенесена из `features/` при унификации кнопок); [`doc/features/modal.md`](./features/modal.md) — документация модалок; после реорганизации разделы «Где находится» актуализировать.
 - [`doc/planes/improve-modals.md`](./planes/improve-modals.md) — план рефакторинга модалок, который логично выполнять одновременно с feature-миграцией.

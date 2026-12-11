@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { checkPinExists } from '../../api';
-import { ModalToggleButton } from '../controls';
+import Button from '../Button';
 import { SetPinModal, DeletePinModal } from '../modals';
 
 export const PinCodePanel = () => {
@@ -49,8 +49,8 @@ export const PinCodePanel = () => {
     <section>
       <h5>PIN code</h5>
       <p>{ getMessage() }</p>
-      { isSetPinVisible && <ModalToggleButton buttonStyle="outline-dark" target="#modal-set-pin">Set PIN</ModalToggleButton> }
-      { isDeletePinVisible && <ModalToggleButton buttonStyle="danger" target="#modal-delete-pin">Delete PIN</ModalToggleButton> }
+      { isSetPinVisible && <Button className="btn-outline-dark" data-bs-toggle="modal" data-bs-target="#modal-set-pin">Set PIN</Button> }
+      { isDeletePinVisible && <Button className="btn-danger" data-bs-toggle="modal" data-bs-target="#modal-delete-pin">Delete PIN</Button> }
       <DeletePinModal id="modal-delete-pin" onSuccess={handleSuccessPinRemoved} />
       <SetPinModal id="modal-set-pin" onSuccess={handleSuccessPinSet} onFail={handleFailPinSet} />
     </section>

@@ -1,14 +1,13 @@
 import React from 'react';
-import {ButtonProps, getClassName} from './Button';
+import { ButtonProps, getClassName } from '../Button';
 
 export const ModalButtonClose = ({
-  buttonStyle,
-  buttonSize,
   type = 'button',
   children,
+  className,
   ...restProps
 }: ButtonProps) => (
-  <button className={getClassName({buttonStyle, buttonSize})} type={type} data-bs-dismiss="modal" {...restProps}>{children}</button>
+  <button className={getClassName(className)} type={type} data-bs-dismiss="modal" {...restProps}>{children}</button>
 );
 
 export default ModalButtonClose;

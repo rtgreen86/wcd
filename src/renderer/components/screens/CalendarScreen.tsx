@@ -2,7 +2,6 @@ import './CalendarScreen.css';
 import { useEffect } from 'react';
 import { CalendarLocale } from '../../lib/Calendar';
 import CalendarContainer from '../calendar-container';
-import {ModalToggleButton} from '../Modal';
 import { ChangePINModal } from '../../containers/modals/ModalChangePIN';
 
 export default function CalendarScreen() {
@@ -12,8 +11,6 @@ export default function CalendarScreen() {
 
   return (
     <main className="container-xxl">
-      {/* <div><ModalToggleButton target='#test-modal' className='btn-primary'>Open!</ModalToggleButton></div> */}
-
       <CalendarLocale locale="ru-RU">
         <CalendarContainer />
       </CalendarLocale>

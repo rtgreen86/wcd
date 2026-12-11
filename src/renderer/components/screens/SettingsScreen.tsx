@@ -35,8 +35,11 @@ export default function SettingsScreen() {
         </section>
 
         <section>
+          {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
           <button onClick={handleExport} disabled>Export</button>
+          {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
           <button onClick={handleImport} disabled>Import</button>
+          {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
           <button onClick={handleWipe} disabled>Wipe</button>
         </section>
 

@@ -5,7 +5,7 @@ import ModalHeader from '../controls/ModalHeader';
 import ModalBody from '../controls/ModalBody';
 import ModalFooter from '../controls/ModalFooter';
 import ModalButtonClose from '../controls/ModalButtonClose';
-import Button, { ButtonStyle } from '../controls/Button';
+import Button from '../Button';
 
 export interface FormModalRef extends ModalRef {
   apply: () => void;
@@ -16,7 +16,8 @@ export interface FormModalRef extends ModalRef {
 export interface FormModalProps extends ModalProps {
   title: string,
   submitCaption?: string,
-  submitButtonStyle?: ButtonStyle,
+  // Класс Bootstrap для кнопки отправки (например 'btn-primary'); оформление передаётся через className.
+  submitButtonStyle?: string,
   cancelCaption?: string,
   disabled?: boolean
   method?: string,
@@ -33,7 +34,7 @@ const handleSubmitDefault = (event: FormEvent<HTMLFormElement>) => {
 export const FormModal = forwardRef<FormModalRef, FormModalProps>(({
   title,
   submitCaption = 'OK',
-  submitButtonStyle = 'primary' as ButtonStyle,
+  submitButtonStyle = 'btn-primary',
   disabled = false,
   cancelCaption = 'Cancel',
   method = 'GET',
@@ -109,8 +110,8 @@ export const FormModal = forwardRef<FormModalRef, FormModalProps>(({
         <ModalHeader title={title} canClose={canClose}></ModalHeader>
         <ModalBody>{children}</ModalBody>
         <ModalFooter>
-          <Button ref={submitBtnRef} type="submit" buttonStyle={submitButtonStyle as ButtonStyle} disabled={disabled}>{submitCaption}</Button>
-          <ModalButtonClose buttonStyle='secondary' data-bs-dismiss="modal">{cancelCaption}</ModalButtonClose>
+          <Button ref={submitBtnRef} type="submit" className={submitButtonStyle} disabled={disabled}>{submitCaption}</Button>
+          <ModalButtonClose className='btn-secondary' data-bs-dismiss="modal">{cancelCaption}</ModalButtonClose>
         </ModalFooter>
       </form>
     </Modal>
