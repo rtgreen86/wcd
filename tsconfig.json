@@ -16,7 +16,8 @@
       "@shared/*": ["src/shared/*"],
       "@main/*": ["src/main/*"],
       "@api/*": ["src/renderer/api/*"],
-      "@components/*": ["src/renderer/components/*"]
+      "@components/*": ["src/renderer/components/*"],
+      "@renderer/*": ["src/renderer/*"]
     }
   },
   "include": ["src/**/*", "*.ts", "*.mts"]

@@ -10,6 +10,7 @@ export default defineConfig({
       '@shared': path.join(import.meta.dirname, 'src', 'shared'),
       '@api': path.join(import.meta.dirname, 'src', 'renderer', 'api'),
       '@components': path.join(import.meta.dirname, 'src', 'renderer', 'components'),
+      '@renderer': path.join(import.meta.dirname, 'src', 'renderer'),
     },
   },
 
