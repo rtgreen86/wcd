@@ -1,121 +1,140 @@
-import { useRef, useEffect, useCallback } from 'react';
-import { Modal as BootstrapModal } from 'bootstrap';
-import { ModalProps, ModalEvent } from './types';
-import { ModalTypes, ModalButtons } from './enums';
-import Button from '../Button';
+import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import classNames from 'classnames';
+import { ModalController } from './controller';
+import type { ModalHideEvent } from './controller';
+import { register } from './registry';
+import { ModalContext } from './ModalContext';
+import { ModalHeader } from './ModalHeader';
+import { ModalBody } from './ModalBody';
+import { ModalFooter } from './ModalFooter';
+import type { ModalProps } from './types';
 
-const noop = () => {};
-
-const ModalHeader = ({
-  modalTypes,
-  children,
-}: Pick<ModalProps, 'modalTypes' | 'children'>) => (
-  <div className="modal-header">
-    <h1 className="modal-title fs-5">{children}</h1>
-    {modalTypes & ModalTypes.BlockingModal ? null : <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>}
-  </div>
-);
-
-const ModalFooter = ({
-  modalButtons,
-  disabled,
-  captionOK = 'OK',
-  captionCancel = 'Cancel'
-}: Pick<ModalProps, 'modalButtons' | 'disabled' | 'captionOK' | 'captionCancel'>) => (
-  <div className="modal-footer">
-    {modalButtons & ModalButtons.ButtonCancel ? <Button type="button" className='btn-secondary' data-bs-dismiss="modal">{captionCancel}</Button> : null}
-    {modalButtons & ModalButtons.ButtonOK ? <Button type="submit" className='btn-primary' disabled={disabled}>{captionOK}</Button>: null}
-  </div>
-);
-
-const getDialogClasses = (modalTypes: ModalTypes) => [
-  'modal-dialog',
-  (modalTypes & ModalTypes.Centered) !== 0 ? 'modal-dialog-centered' : '',
-  (modalTypes & ModalTypes.Scrollable) !== 0 ? 'modal-dialog-scrollable' : '',
-  (modalTypes & ModalTypes.FullScreen) !== 0 ? 'modal-fullscreen' : '',
-].filter(val => val !== '').join(' ');
-
-export const Modal = ({
-    id,
-    className = '',
-    title,
-    modalTypes = ModalTypes.None,
-    modalButtons = ModalButtons.ButtonOK | ModalButtons.ButtonCancel,
-    isOpen,
-    disabled = false,
-    ariaLabel,
-    children,
-    captionOK,
-    captionCancel,
-    onHide = noop,
-    onHidden = noop,
-    onHidePrevented = noop,
-    onShow = noop,
-    onShown = noop,
-    onSubmit = noop,
-    onStateChanged = noop,
-}: ModalProps) => {
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  const show = () => {
-    if (modalRef.current) BootstrapModal.getInstance(modalRef.current).show();
-  };
-
-  const hide = () => {
-    if (modalRef.current) BootstrapModal.getInstance(modalRef.current).hide();
-  };
-
-  const handleHidden = useCallback((event: ModalEvent) => {
-    onStateChanged(false);
-    onHidden(event);
-  }, [onStateChanged, onHidden]);
-
-  const handleShown = useCallback((event: ModalEvent) => {
-    onStateChanged(true);
-    onShown(event);
-  }, [onStateChanged, onShown]);
-
-  useEffect(() => {
-    if (modalRef.current) BootstrapModal.getOrCreateInstance(modalRef.current);
-    return () => {
-      if (modalRef.current) BootstrapModal.getInstance(modalRef.current).dispose();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (modalRef.current) {
-      modalRef.current.addEventListener('hide.bs.modal', onHide);
-      modalRef.current.addEventListener('hidden.bs.modal', handleHidden);
-      modalRef.current.addEventListener('hidePrevented.bs.modal', onHidePrevented);
-      modalRef.current.addEventListener('show.bs.modal', onShow);
-      modalRef.current.addEventListener('shown.bs.modal', handleShown);
+/**
+ * Проверка наличия `Modal.Header` среди children (R18/KTD25): если шапки нет вообще,
+ * на корневом `.modal` не проставляется `aria-labelledby`. `Children.toArray` разворачивает
+ * массивы и фрагменты и отбрасывает `null`/`false`, поэтому условный рендер вида
+ * `{cond && <Modal.Header />}` покрыт; компоненты, вложенные внутрь кастомных обёрток, —
+ * не обнаруживаются (ограничение базового компонента).
+ */
+const hasHeaderSection = (children: ReactNode): boolean => {
+  let found = false;
+  Children.toArray(children).forEach((node) => {
+    if (isValidElement(node) && node.type === ModalHeader) {
+      found = true;
     }
+  });
+  return found;
+};
+
+const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, onHidden, children, ...rest }: ModalProps) => {
+  // Контроллер создаётся при первом рендере: конструктор без побочных эффектов, поэтому
+  // лишняя копия при двойном рендере StrictMode просто отбрасывается (KTD9).
+  const controllerRef = useRef<ModalController | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = new ModalController();
+  }
+  const controller = controllerRef.current;
+
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  // Один id на экземпляр компонента: ставится и на `.modal-title`, и в `aria-labelledby` корня (R18/KTD15).
+  const titleId = useId();
+
+  // Ленивое монтирование содержимого между `show` и `hidden` (KTD7, недостаток 6): размонтирование
+  // на `hidden`, а не на `hide`, — иначе пропадёт анимация закрытия; побочно даёт естественный сброс
+  // неуправляемых полей между показами и ленивый рендер тяжёлых диалогов.
+  const [contentVisible, setContentVisible] = useState(false);
+
+  // Актуальное `canClose` для runtime-проверки в контроллере (KTD8/R3): обновляется синхронно
+  // на каждом рендере — между применением нового конфига к инстансу и событием `hidden` есть окно,
+  // и обработчику нужно читать самое актуальное значение.
+  controller.setCanClose(canClose);
+
+  // Конфиг выводится из `canClose` (R3/KTD17); зависимости эффектов — примитивы, не объект конфига (KTD17).
+  const backdrop = canClose ? true : 'static';
+  const keyboard = canClose;
+  const focus = true; // поведение фокуса от `canClose` не зависит — сохраняется дефолт Bootstrap.
+
+  // Обработчики контроллера обновляются на каждом рендере свежими замыканиями (latest-ref, KTD5):
+  // подписки живут внутри контроллера и не пересоздаются. Присваивание простого объекта во время
+  // рендера безопасно: это не React state, а DOM-события способны сработать только между рендерами.
+  const handleShow = (event: CustomEvent): void => {
+    onShow?.(event);
+    if (!event.defaultPrevented) {
+      setContentVisible(true); // содержимое монтируется на `show`, до окончания анимации
+    }
+  };
+  const handleShown = (event: CustomEvent): void => {
+    onShown?.(event);
+  };
+  const handleHide = (event: ModalHideEvent): void => {
+    onHide?.(event);
+    // Содержимое держится до `hidden` — анимация закрытия не ломается (KTD7).
+  };
+  const handleHidden = (event: CustomEvent): void => {
+    onHidden?.(event);
+    setContentVisible(false);
+  };
+  controller.setHandlers({ onShow: handleShow, onShown: handleShown, onHide: handleHide, onHidden: handleHidden });
+
+  // Эффект A — подключение экземпляра Bootstrap и конфига (KTD17/KTD18): при смене `canClose` во
+  // время показа `attach` работает как согласование — новый конфиг запоминается и вводится после `hidden`.
+  useEffect(() => {
+    const element = elementRef.current;
+    if (!element) {
+      return;
+    }
+    controller.attach(element, { backdrop, focus, keyboard });
+  }, [controller, backdrop, focus, keyboard]);
+
+  // Эффект B — регистрация в реестре; cleanup отсоединяет контроллер и разрегистрирует запись
+  // (KTD10/KTD18/KTD24): снимает listeners, уничтожает экземпляр без мягкой анимации, восстанавливает
+  // стили body, завершает ожидающие промисы.
+  useEffect(() => {
+    const unregister = register(id, controller);
     return () => {
-      if (modalRef.current) {
-        modalRef.current.removeEventListener('hide.bs.modal', onHide);
-        modalRef.current.removeEventListener('hidden.bs.modal', handleHidden);
-        modalRef.current.removeEventListener('hidePrevented.bs.modal', onHidePrevented);
-        modalRef.current.removeEventListener('show.bs.modal', onShow);
-        modalRef.current.removeEventListener('shown.bs.modal', handleShown);
-      }
+      controller.detach();
+      unregister();
     };
-  }, [onHide, handleHidden, onHidePrevented, onShow, handleShown]);
+  }, [controller, id]);
 
-  useEffect(() => { if (isOpen) show(); else hide(); }, [isOpen]);
+  // Значение контекста для секций и содержимого; проходит через портал, поэтому дети получают его
+  // с первого кадра, не дожидаясь эффектов (KTD19).
+  const contextValue = useMemo(() => ({ id, titleId, canClose }), [id, titleId, canClose]);
 
-  const canClose = (modalTypes & ModalTypes.BlockingModal) === 0;
-  const backdrop = canClose ? 'true' : 'static';
-
-  return (
-    <div ref={modalRef} className={`modal fade ${className}`} id={id} tabIndex={-1} aria-label={ariaLabel}
-      aria-hidden="true" role="dialog" aria-modal="true" data-bs-backdrop={backdrop} data-bs-keyboard={canClose}>
-      <div className={getDialogClasses(modalTypes)}>
-        <form className="modal-content" onSubmit={onSubmit}>
-          <ModalHeader modalTypes={modalTypes}>{title}</ModalHeader>
-          <div className="modal-body">{children}</div>
-          <ModalFooter modalButtons={modalButtons} captionOK={captionOK} captionCancel={captionCancel} disabled={disabled}></ModalFooter>
-        </form>
+  // Корневой элемент статичен (KTD6, недостаток 4): React не перезаписывает `class`/`style`/`aria-*`,
+  // которые правит Bootstrap. Портал в `document.body` снимает зависимость от предков с
+  // `transform`/`overflow` (KTD6, недостаток 5). Рендер через createPortal.
+  return createPortal(
+    <ModalContext.Provider value={contextValue}>
+      <div
+        ref={elementRef}
+        className="modal fade"
+        id={id}
+        tabIndex={-1}
+        {...rest}
+        // Собственный `aria-labelledby` — ПОСЛЕ rest-спада: сгенерированный id всегда выигрывает
+        // у случайно переданного извне (KTD25); role="dialog"/aria-modal вручную не проставляются —
+        // их добавляет сам Bootstrap (R18).
+        aria-labelledby={hasHeaderSection(children) ? titleId : undefined}
+      >
+        {/* Все классы компонента идут только в `.modal-dialog`: обязательный базовый класс всегда
+            добавляется самой `Modal`, пользовательские сливаются через classnames (R17/KTD20). */}
+        <div className={classNames('modal-dialog', className)}>
+          <div className="modal-content">
+            {contentVisible && children}
+          </div>
+        </div>
       </div>
-    </div>
+    </ModalContext.Provider>,
+    document.body,
   );
 };
+
+/** Сборка модальности присоединением секций; свойства статичны на уровне модуля (KTD15). */
+export const Modal = Object.assign(ModalRoot, {
+  Header: ModalHeader,
+  Body: ModalBody,
+  Footer: ModalFooter,
+});
