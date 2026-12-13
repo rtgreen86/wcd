@@ -1,33 +1,40 @@
-import { useEffect, useState, useRef, forwardRef, useImperativeHandle, FormEvent } from 'react';
-import { ModalEvent } from './Modal';
-import FormModal, { FormModalProps, FormModalRef } from './FormModal';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import Button from '../Button';
 import InputPin from '../controls/InputPin';
 import { setPin } from '../../api';
+import { Modal, useModalDialog } from '../Modal';
+import type { ModalHideEvent } from '../Modal';
+
+/**
+ * Ключ диалога: ключ реестра контроллеров и DOM-id корневого `.modal` (голый id без решётки — R8).
+ * Экспортируется, чтобы вызывающий код открывал диалог через `useModalDialog(SET_PIN_MODAL_ID)`.
+ */
+export const SET_PIN_MODAL_ID = 'modal-set-pin';
 
 const PIN_LENGTH = 4;
 
-export interface SetPinModalProps extends Omit<FormModalProps, 'title'> {
-  title?: string,
-  onSuccess?: () => void,
-  onFail?: () => void,
+export interface SetPinModalProps {
+  title?: string;
 }
 
-export const SetPinModal = forwardRef<FormModalRef, SetPinModalProps>(({
-  id,
-  title = 'Set PIN',
-  disabled = false,
-  onShown = () => undefined,
-  onApply = () => undefined,
-  onHide = () => undefined,
-  onHidden = () => undefined,
-  onSuccess = () => undefined,
-  onFail = () => undefined,
-  ...restProps
-}, forwardedRef) => {
-  const modalRef = useRef<FormModalRef>(null);
+/**
+ * Бизнес-диалог «Set PIN» — владеет формой и асинхронным запросом целиком (R12, сценарий 2):
+ * состояние busy-блокировки, блокировка полей и крестика на время отправки — динамическое вето
+ * через `onHide` с `preventDefault()` при `reason === 'dismiss'` (KTD16). Результат уходит
+ * вызывающему коду промисом `prompt()`: успех закрывает диалог значением `true`, сбой — формой
+ * `{ ok: false, reason: 'error' }` (R8/Q3): окно при этом закрывается так же, как в прежней
+ * версии, а сообщение об ошибке показывает вызывающий код. Форма очищается между показами
+ * (Q8) — и ленивым размонтированием содержимого (KTD7), и сбросом состояния на `onHidden`.
+ */
+export const SetPinModal = ({ title = 'Set PIN' }: SetPinModalProps) => {
+  // Связь submit-кнопки с формой — нативный атрибут `form` (KTD13).
+  const formId = useId();
+  const dialog = useModalDialog(SET_PIN_MODAL_ID);
+
   const pin1Ref = useRef<HTMLInputElement>(null);
   const pin2Ref = useRef<HTMLInputElement>(null);
-  const blockClosingRef = useRef(false);
+  const submitBtnRef = useRef<HTMLButtonElement>(null);
 
   const [pin1, setPin1] = useState('');
   const [pin2, setPin2] = useState('');
@@ -46,62 +53,71 @@ export const SetPinModal = forwardRef<FormModalRef, SetPinModalProps>(({
     if (value.length === PIN_LENGTH) pin2Ref.current?.focus();
   }
 
-  function handleShown(event: ModalEvent) {
+  function handleShown() {
+    // Автофокус на поле формы — в `shown` (недостаток 7); базовая `Modal` фокус не делает.
     pin1Ref.current?.focus();
-    onShown(event);
   }
 
-  async function handleApply(event: CustomEvent<FormData>) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    blockClosingRef.current = true;
     setBusy(true);
 
-    const success = await setPin(null, pin1);
-
-    onApply(event);
-    blockClosingRef.current = false;
-    if (success) onSuccess(); else onFail();
-    modalRef.current?.hide();
+    try {
+      const success = await setPin(null, pin1);
+      // Успех — значением `true` (у вызывающего кода результат `{ ok: true }`); сбой — формой ошибки.
+      dialog.close(success ? true : { ok: false, reason: 'error' });
+    } catch (error) {
+      // Сетевой сбой запроса — тоже ветка результата, а не исключение (Q3/KTD4).
+      dialog.close({ ok: false, reason: 'error', error: error instanceof Error ? error : undefined });
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function handleHide(event: ModalEvent) {
-    if (blockClosingRef.current) event.preventDefault();
-    onHide(event);
+  function handleHide({ reason, preventDefault }: ModalHideEvent) {
+    // Вето на время отправки — только пользовательские попытки; программное закрытие проходит (KTD16).
+    if (reason === 'dismiss' && isBusy) preventDefault();
   }
 
-  function handleHidden(event: ModalEvent) {
-    modalRef.current?.reset();
+  function handleHidden() {
     setBusy(false);
     setPin1('');
     setPin2('');
-    onHidden(event);
   }
 
-  useImperativeHandle(forwardedRef, () => modalRef.current);
-
-  const isSubmitDisabled = disabled || isBusy || pin1.length !== PIN_LENGTH || pin1 !== pin2;
-
+  // Кнопка отправки получает фокус при готовности формы — прежнее поведение.
+  const isSubmitDisabled = isBusy || pin1.length !== PIN_LENGTH || pin1 !== pin2;
   useEffect(() => {
-    if (!isSubmitDisabled && modalRef.current) {
-      modalRef.current.focusSubmit();
-    }
+    if (!isSubmitDisabled) submitBtnRef.current?.focus();
   }, [isSubmitDisabled]);
 
   return (
-    <FormModal ref={modalRef} id={id} title={title} disabled={isSubmitDisabled} onShown={handleShown} onApply={handleApply} onHide={handleHide} onHidden={handleHidden} {...restProps}>
-      <div className="container-fluid text-center">
-        <div className="row align-items-start"><div className="col">{getMessage()}</div></div>
-        <div className="row align-items-start">
-          <div className="col text-end"><label htmlFor={`${id}-pin-1`}>New PIN code:</label></div>
-          <div className="col text-start"><InputPin ref={pin1Ref} id={`${id}-pin-1`} name="pin-1" maxLength={PIN_LENGTH} value={pin1} autoFocus readOnly={isBusy} disabled={isBusy} onChange={handlePin1Change}></InputPin></div>
-        </div>
-        <div className="row align-items-start">
-          <div className="col text-end"><label htmlFor={`${id}-pin-2`}>Reenter PIN code:</label></div>
-          <div className="col text-start"><InputPin ref={pin2Ref} id={`${id}-pin-2`} name="pin-2" maxLength={PIN_LENGTH} value={pin2} readOnly={isBusy} disabled={isBusy} onChange={setPin2}></InputPin></div>
-        </div>
-      </div>
-    </FormModal>
+    <Modal id={SET_PIN_MODAL_ID} onShown={handleShown} onHide={handleHide} onHidden={handleHidden}>
+      <Modal.Header>{title}</Modal.Header>
+      <Modal.Body>
+        {/* Форма внутри содержимого диалога; submit-кнопка в футере связана атрибутом `form` (KTD13),
+            поэтому Enter в полях тоже отправляет. `noValidate` — нативная валидация не нужна:
+            длину PIN проверяет сам диалог. */}
+        <form id={formId} onSubmit={handleSubmit} noValidate>
+          <div className="container-fluid text-center">
+            <div className="row align-items-start"><div className="col">{getMessage()}</div></div>
+            <div className="row align-items-start">
+              <div className="col text-end"><label htmlFor={`${SET_PIN_MODAL_ID}-pin-1`}>New PIN code:</label></div>
+              <div className="col text-start"><InputPin ref={pin1Ref} id={`${SET_PIN_MODAL_ID}-pin-1`} name="pin-1" maxLength={PIN_LENGTH} value={pin1} autoFocus readOnly={isBusy} disabled={isBusy} onChange={handlePin1Change}></InputPin></div>
+            </div>
+            <div className="row align-items-start">
+              <div className="col text-end"><label htmlFor={`${SET_PIN_MODAL_ID}-pin-2`}>Reenter PIN code:</label></div>
+              <div className="col text-start"><InputPin ref={pin2Ref} id={`${SET_PIN_MODAL_ID}-pin-2`} name="pin-2" maxLength={PIN_LENGTH} value={pin2} readOnly={isBusy} disabled={isBusy} onChange={setPin2}></InputPin></div>
+            </div>
+          </div>
+        </form>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button ref={submitBtnRef} type="submit" className="btn-primary" form={formId} disabled={isSubmitDisabled}>OK</Button>
+        <Button type="button" className="btn-secondary" onClick={() => dialog.close()}>Cancel</Button>
+      </Modal.Footer>
+    </Modal>
   );
-});
+};
 
 export default SetPinModal;

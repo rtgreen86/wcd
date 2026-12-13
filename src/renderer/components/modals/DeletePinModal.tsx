@@ -1,74 +1,41 @@
-import { useState, forwardRef, useRef, useImperativeHandle } from 'react';
-import FormModal, { FormModalProps, FormModalRef } from './FormModal';
-import { ModalEvent } from './Modal';
+import { useId, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import Button from '../Button';
 import InputPin from '../controls/InputPin';
 import { removePin } from '../../api';
+import { Modal, useModalDialog } from '../Modal';
+import type { ModalHideEvent } from '../Modal';
 
-const pinLength = 4;
+/**
+ * Ключ диалога: ключ реестра контроллеров и DOM-id корневого `.modal` (голый id без решётки — R8).
+ * Экспортируется, чтобы вызывающий код открывал диалог через `useModalDialog(DELETE_PIN_MODAL_ID)`.
+ */
+export const DELETE_PIN_MODAL_ID = 'modal-delete-pin';
 
-export interface DeletePinModalProps extends Omit<FormModalProps, 'title'> {
+const PIN_LENGTH = 4;
+
+export interface DeletePinModalProps {
   title?: string;
-  onSuccess?: () => void;
-  onFail?: () => void;
 }
 
-export const DeletePinModal = forwardRef<FormModalRef, DeletePinModalProps>(({
-  id,
-  title = 'Delete PIN',
-  submitCaption = 'Delete',
-  submitButtonStyle = 'btn-danger',
-  disabled = false,
-  onApply = () => undefined,
-  onShown = () => undefined,
-  onHide = () => undefined,
-  onHidden = () => undefined,
-  onSuccess = () => undefined,
-  onFail = () => undefined,
-}, forwardedRef) => {
-  const modalRef = useRef<FormModalRef>(null);
+/**
+ * Бизнес-диалог «Delete PIN» (R12, сценарий 2). Отличие от Set: при неверном PIN окно НЕ
+ * закрывается — диалог сам показывает inline-ошибку «Incorrect PIN» и ждёт повторной попытки
+ * (прежнее поведение `onFail` без вызова вызывающего кода); успешное удаление закрывает
+ * диалог значением `true`, вызывающий код получает его из промиса `prompt()` (R8/Q3).
+ * Busy-блокировка — динамическое вето через `onHide` с `preventDefault()` при
+ * `reason === 'dismiss'` (KTD16, как раньше делал `blockClosingRef`).
+ */
+export const DeletePinModal = ({ title = 'Delete PIN' }: DeletePinModalProps) => {
+  // Связь submit-кнопки с формой — нативный атрибут `form` (KTD13).
+  const formId = useId();
+  const dialog = useModalDialog(DELETE_PIN_MODAL_ID);
+
   const pinRef = useRef<HTMLInputElement>(null);
-  const blockClosingRef = useRef(false);
 
   const [pin, setPin] = useState('');
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  function handleShown(event: ModalEvent) {
-    pinRef.current?.focus();
-    onShown(event);
-  }
-
-  async function handleApply(event: CustomEvent<FormData>) {
-    event.preventDefault();
-    blockClosingRef.current = true;
-    setBusy(true);
-
-    const success = await removePin(pin);
-
-    onApply(event);
-    blockClosingRef.current = false;
-    if (success) {
-      onSuccess();
-      modalRef.current?.hide();
-    } else {
-      onFail();
-      setError('Incorrect PIN');
-      setBusy(false);
-    }
-  }
-
-  function handleHide(event: ModalEvent) {
-    if (blockClosingRef.current) event.preventDefault();
-    onHide(event);
-  }
-
-  function handleHidden(event: ModalEvent) {
-    modalRef.current?.reset();
-    setBusy(false);
-    setError('');
-    setPin('');
-    onHidden(event);
-  }
 
   function getMessage() {
     if (isBusy) return 'Please Wait';
@@ -76,16 +43,55 @@ export const DeletePinModal = forwardRef<FormModalRef, DeletePinModalProps>(({
     return 'Enter current PIN code to remove.';
   }
 
-  useImperativeHandle(forwardedRef, () => modalRef.current);
+  function handleShown() {
+    // Автофокус на поле формы — в `shown` (недостаток 7); базовая `Modal` фокус не делает.
+    pinRef.current?.focus();
+  }
 
-  const isDisabled = disabled || isBusy || pin.length !== pinLength;
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+
+    const success = await removePin(pin);
+    if (success) {
+      // Успех — значением `true`; вызывающий код наблюдает `{ ok: true, data: true }` в промисе `prompt()`.
+      dialog.close(true);
+    } else {
+      // Неверный PIN — ветка inline-ошибки: окно остаётся открытым для повторной попытки.
+      setError('Incorrect PIN');
+    }
+    setBusy(false);
+  }
+
+  function handleHide({ reason, preventDefault }: ModalHideEvent) {
+    // Вето на время отправки — только пользовательские попытки; программное закрытие проходит (KTD16).
+    if (reason === 'dismiss' && isBusy) preventDefault();
+  }
+
+  function handleHidden() {
+    setBusy(false);
+    setError('');
+    setPin('');
+  }
+
+  const isSubmitDisabled = isBusy || pin.length !== PIN_LENGTH;
 
   return (
-    <FormModal ref={modalRef} id={id} title={title} submitCaption={submitCaption} submitButtonStyle={submitButtonStyle} disabled={isDisabled} onShown={handleShown} onApply={handleApply} onHide={handleHide} onHidden={handleHidden}>
-      <p>{getMessage()}</p>
-      <InputPin ref={pinRef} name="pin-1" maxLength={pinLength} value={pin} onChange={setPin} disabled={isBusy}></InputPin>
-    </FormModal>
+    <Modal id={DELETE_PIN_MODAL_ID} onShown={handleShown} onHide={handleHide} onHidden={handleHidden}>
+      <Modal.Header>{title}</Modal.Header>
+      <Modal.Body>
+        {/* Форма внутри содержимого диалога; submit-кнопка в футере связана атрибутом `form` (KTD13). */}
+        <form id={formId} onSubmit={handleSubmit} noValidate>
+          <p>{getMessage()}</p>
+          <InputPin ref={pinRef} name="pin-1" maxLength={PIN_LENGTH} value={pin} onChange={setPin} disabled={isBusy}></InputPin>
+        </form>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button type="submit" className="btn-danger" form={formId} disabled={isSubmitDisabled}>Delete</Button>
+        <Button type="button" className="btn-secondary" onClick={() => dialog.close()}>Cancel</Button>
+      </Modal.Footer>
+    </Modal>
   );
-});
+};
 
 export default DeletePinModal;
