@@ -71,12 +71,19 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
   const keyboard = canClose;
   const focus = true; // поведение фокуса от `canClose` не зависит — сохраняется дефолт Bootstrap.
 
+  // Фокус при программном вызове (недостаток 7): FocusTrap Bootstrap только удерживает фокус внутри
+  // диалога и НЕ возвращает его триггеру (восстановление делает лишь data-api). Поэтому
+  // запоминаем `document.activeElement` до активации ловушки — событие `show.bs.modal`
+  // синхронно срабатывает ещё до перемещения фокуса, — и восстанавливаем на `hidden`.
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
   // Обработчики контроллера обновляются на каждом рендере свежими замыканиями (latest-ref, KTD5):
   // подписки живут внутри контроллера и не пересоздаются. Присваивание простого объекта во время
   // рендера безопасно: это не React state, а DOM-события способны сработать только между рендерами.
   const handleShow = (event: CustomEvent): void => {
     onShow?.(event);
     if (!event.defaultPrevented) {
+      lastFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setContentVisible(true); // содержимое монтируется на `show`, до окончания анимации
     }
   };
@@ -90,6 +97,15 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
   const handleHidden = (event: CustomEvent): void => {
     onHidden?.(event);
     setContentVisible(false);
+
+    // Восстановление фокуса передатчика (недостаток 7). Ловушка Bootstrap фокус не возвращает,
+    // поэтому — best effort на сохранённый элемент; если он уже вне DOM (триггер размонтирован),
+    // опустить. Событие `hidden` синхронно после `dispose()`/размонтирования диалога не приходит.
+    const target = lastFocusedRef.current;
+    lastFocusedRef.current = null;
+    if (target && target.isConnected) {
+      target.focus();
+    }
   };
   controller.setHandlers({ onShow: handleShow, onShown: handleShown, onHide: handleHide, onHidden: handleHidden });
 
