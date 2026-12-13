@@ -1,9 +1,0 @@
-.modal-request-pin .modal-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.modal-request-pin .spacer {
-  flex-grow: 1;
-}

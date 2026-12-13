@@ -2,7 +2,6 @@ import './CalendarScreen.css';
 import { useEffect } from 'react';
 import { CalendarLocale } from '../../lib/Calendar';
 import CalendarContainer from '../calendar-container';
-import { ChangePINModal } from '../../containers/modals/ModalChangePIN';
 
 export default function CalendarScreen() {
   useEffect(() => {
@@ -14,8 +13,6 @@ export default function CalendarScreen() {
       <CalendarLocale locale="ru-RU">
         <CalendarContainer />
       </CalendarLocale>
-
-      <ChangePINModal id="test-modal" />
     </main>
   );
 }
