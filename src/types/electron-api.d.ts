@@ -35,6 +35,5 @@ declare namespace electronAPI {
 
 declare namespace electronAPI {
   function ipcRequest(request: IpcRequest): Promise<IpcResponse>;
+  function getSystemLocale(): Proimise<string>;
 }
-
-

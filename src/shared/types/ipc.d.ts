@@ -1,4 +1,7 @@
 interface IpcRequestMap {
+  'app:init': { lang: string },
+  'auth:get-token': { pin: string | null },
+  'auth:dispose-token': { token: string },
   'auth:change-pin': { oldPin: string | null, newPin: string | null },
   'auth:sign-in': { pin: string | null },
   'auth:sign-out': void,
@@ -40,12 +43,19 @@ declare global {
 
   interface ElectronAPI3 {
     dispatch<T extends IpcRequestType>(request: { type: T, payload: IpcRequestMap[T] }): Promise<IpcResponseFor<T>>;
+    getSystemLocale(): string,
   }
 
-  var electronAPI3: ElectronAPI3;
+  interface ElectronAPI {
+    dispatch<T extends IpcRequestType>(request: IpcRequestFor<T>): Promise<IpcResponseFor<T>>;
+    getSystemLocale(): string,
+  }
+
+
+  var electronAPI: ElectronAPI;
 
   interface Window {
-    electronAPI3: ElectronAPI3;
+    electronAPI: ElectronAPI;
   }
 }
 

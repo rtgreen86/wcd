@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
+import i18n from '@shared/translations';
 import './menu/AppMenu';
 import SysInfo from './SysInfo';
 import { subscribeHandlers } from './handlers/subscription';
@@ -58,9 +59,11 @@ app.whenReady().then(async () => {
   //       .then((name) => console.log(`Added Extension:  ${name}`))
   //       .catch((err) => console.log('An error occurred: ', err));
 
-  ipcMain.handle('show-about', () => app.showAboutPanel());
-
   const model = new Model();
+
+  ipcMain.handle('show-about', () => app.showAboutPanel());
+  ipcMain.handle('get-system-locale', () => app.getLocale());
+
   subscribeHandlers(model);
   subscribe(model);
 
