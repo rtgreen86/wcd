@@ -7,8 +7,8 @@
  * прерывает закрытие (как в реальном `hide()`). Файл — тестовая утилита, не входит в публичную
  * поверхность компонента и в barrel не экспортируется.
  */
-export class FakeBootstrapModal {
-  static instances: FakeBootstrapModal[] = [];
+export class BootstrapModalMock {
+  static instances: BootstrapModalMock[] = [];
 
   /**
    * Отложенный режим `shown`: в реальном Bootstrap между `show.bs.modal` и `shown.bs.modal`
@@ -26,19 +26,19 @@ export class FakeBootstrapModal {
   constructor(element: HTMLElement, config: Record<string, unknown>) {
     this.element = element;
     this.config = config;
-    FakeBootstrapModal.instances.push(this);
+    BootstrapModalMock.instances.push(this);
   }
 
   /** Последний созданный инстанс — convenient-assert для конфигов и dispose. */
-  static get last(): FakeBootstrapModal | undefined {
-    return FakeBootstrapModal.instances[
-      FakeBootstrapModal.instances.length - 1
+  static get last(): BootstrapModalMock | undefined {
+    return BootstrapModalMock.instances[
+      BootstrapModalMock.instances.length - 1
     ];
   }
 
   static reset(): void {
-    FakeBootstrapModal.instances = [];
-    FakeBootstrapModal.deferShown = false;
+    BootstrapModalMock.instances = [];
+    BootstrapModalMock.deferShown = false;
   }
 
   show(): void {
@@ -50,7 +50,7 @@ export class FakeBootstrapModal {
     if (showEvent.defaultPrevented) {
       return; // показ отменён бизнес-кодом — как в реальном BS
     }
-    if (FakeBootstrapModal.deferShown) {
+    if (BootstrapModalMock.deferShown) {
       this.shown = false; // «открыт, но show ещё не завершился» — shown ждёт flushShown()
       return;
     }

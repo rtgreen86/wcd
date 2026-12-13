@@ -20,9 +20,11 @@ export interface SetPinModalProps {
 
 /**
  * Бизнес-диалог «Set PIN» — владеет формой и асинхронным запросом целиком (R12, сценарий 2):
- * состояние busy-блокировки, блокировка полей и крестика на время отправки — динамическое вето
- * через `onHide` с `preventDefault()` при `reason === 'dismiss'` (KTD16). Результат уходит
- * вызывающему коду промисом `prompt()`: успех закрывает диалог значением `true`, сбой — формой
+ * состояние busy-блокировки и блокировка полей на время отправки. Крестик и Cancel — обычные
+ * Bootstrap-кнопки с `data-bs-dismiss="modal"` без обработчиков (KTD21, ревизия 2026-12-13):
+ * их закрытие приходит в контроллер событием с `reason: 'dismiss'` и блокируется динамическим
+ * вето через `onHide` с `preventDefault()` при busy (KTD16). Результат уходит вызывающему коду
+ * промисом `prompt()`: успех закрывает диалог значением `true`, сбой — формой
  * `{ ok: false, reason: 'error' }` (R8/Q3): окно при этом закрывается так же, как в прежней
  * версии, а сообщение об ошибке показывает вызывающий код. Форма очищается между показами
  * (Q8) — и ленивым размонтированием содержимого (KTD7), и сбросом состояния на `onHidden`.
@@ -75,7 +77,8 @@ export const SetPinModal = ({ title = 'Set PIN' }: SetPinModalProps) => {
   }
 
   function handleHide({ reason, preventDefault }: ModalHideEvent) {
-    // Вето на время отправки — только пользовательские попытки; программное закрытие проходит (KTD16).
+    // Вето на время отправки блокирует любое пользовательское закрытие (крестик/Cancel через
+    // data-bs-dismiss, Esc, фон); программное закрытие из submit проходит (KTD16).
     if (reason === 'dismiss' && isBusy) preventDefault();
   }
 
@@ -114,7 +117,8 @@ export const SetPinModal = ({ title = 'Set PIN' }: SetPinModalProps) => {
       </Modal.Body>
       <Modal.Footer>
         <Button ref={submitBtnRef} type="submit" className="btn-primary" form={formId} disabled={isSubmitDisabled}>OK</Button>
-        <Button type="button" className="btn-secondary" onClick={() => dialog.close()}>Cancel</Button>
+        {/* Кнопка закрытия через data-API Bootstrap: клик → hide() инстанса контроллера → reason 'dismiss' (KTD21 рев.). */}
+        <Button type="button" className="btn-secondary" data-bs-dismiss="modal">Cancel</Button>
       </Modal.Footer>
     </Modal>
   );

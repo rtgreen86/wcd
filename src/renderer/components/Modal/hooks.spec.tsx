@@ -1,7 +1,8 @@
 import { renderHook } from '@testing-library/react';
 
-import { useModalDialog } from './useModalDialog';
-import type { ModalApi, ModalError } from './controller';
+import { useModalDialog } from './hooks';
+import type { ModalApi } from './ModalController';
+import type { ModalResult } from './types';
 import { register } from './registry';
 
 interface StubController {
@@ -48,7 +49,9 @@ describe('useModalDialog (публичный хук вызова, R8/KTD3)', () 
     const controller = stub();
     register('hook-spec-error', controller);
     const closeSpy = jest.spyOn(controller, 'close');
-    const error: ModalError = {
+    // Форма ошибки сужается из контракта результата — отдельного именованного типа нет
+    // (ревью 2026-12-13, замечание 5).
+    const error: Extract<ModalResult<boolean>, { ok: false; reason: 'error' }> = {
       ok: false,
       reason: 'error',
       error: new Error('boom'),

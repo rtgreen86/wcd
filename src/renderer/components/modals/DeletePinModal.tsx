@@ -24,7 +24,9 @@ export interface DeletePinModalProps {
  * (прежнее поведение `onFail` без вызова вызывающего кода); успешное удаление закрывает
  * диалог значением `true`, вызывающий код получает его из промиса `prompt()` (R8/Q3).
  * Busy-блокировка — динамическое вето через `onHide` с `preventDefault()` при
- * `reason === 'dismiss'` (KTD16, как раньше делал `blockClosingRef`).
+ * `reason === 'dismiss'` (KTD16, как раньше делал `blockClosingRef`): крестик и Cancel — кнопки
+ * с `data-bs-dismiss="modal"` (KTD21, ревизия 2026-12-13), их закрытие приходит в контроллер
+ * событием. Сбой транспорта IPC при отправке обрабатывается так же inline, без закрытия окна.
  */
 export const DeletePinModal = ({ title = 'Delete PIN' }: DeletePinModalProps) => {
   // Связь submit-кнопки с формой — нативный атрибут `form` (KTD13).
@@ -52,19 +54,29 @@ export const DeletePinModal = ({ title = 'Delete PIN' }: DeletePinModalProps) =>
     event.preventDefault();
     setBusy(true);
 
-    const success = await removePin(pin);
-    if (success) {
-      // Успех — значением `true`; вызывающий код наблюдает `{ ok: true, data: true }` в промисе `prompt()`.
-      dialog.close(true);
-    } else {
-      // Неверный PIN — ветка inline-ошибки: окно остаётся открытым для повторной попытки.
-      setError('Incorrect PIN');
+    try {
+      const success = await removePin(pin);
+      if (success) {
+        // Успех — значением `true`; вызывающий код наблюдает `{ ok: true, data: true }` в промисе `prompt()`.
+        dialog.close(true);
+      } else {
+        // Неверный PIN — ветка inline-ошибки: окно остаётся открытым для повторной попытки.
+        setError('Incorrect PIN');
+      }
+    } catch {
+      // Сбой транспорта IPC — inline-ветка без закрытия окна (в отличие от SetPinModal, где
+      // вызывающий код обрабатывает результат `{ ok: false, reason: 'error' }`): пользователь
+      // может повторить или отменить. Без этой ветки реджект промиса оставлял бы поля и кнопки
+      // заблокированными навсегда (ревью 2026-12-13, замечание 3).
+      setError('Failed to remove PIN.');
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   function handleHide({ reason, preventDefault }: ModalHideEvent) {
-    // Вето на время отправки — только пользовательские попытки; программное закрытие проходит (KTD16).
+    // Вето на время отправки блокирует любое пользовательское закрытие (крестик/Cancel через
+    // data-bs-dismiss, Esc, фон); программное закрытие из submit проходит (KTD16).
     if (reason === 'dismiss' && isBusy) preventDefault();
   }
 
@@ -88,7 +100,8 @@ export const DeletePinModal = ({ title = 'Delete PIN' }: DeletePinModalProps) =>
       </Modal.Body>
       <Modal.Footer>
         <Button type="submit" className="btn-danger" form={formId} disabled={isSubmitDisabled}>Delete</Button>
-        <Button type="button" className="btn-secondary" onClick={() => dialog.close()}>Cancel</Button>
+        {/* Кнопка закрытия через data-API Bootstrap: клик → hide() инстанса контроллера → reason 'dismiss' (KTD21 рев.). */}
+        <Button type="button" className="btn-secondary" data-bs-dismiss="modal">Cancel</Button>
       </Modal.Footer>
     </Modal>
   );

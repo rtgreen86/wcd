@@ -1,6 +1,6 @@
 # Модальные окна (`Modal`, `useModalDialog`)
 
-Документация по реализации модальных окон в renderer-процессе. Все пути указаны относительно `src/renderer/`. Документ описывает **единственную** реализацию поверх Bootstrap Modal — результат перестройки по плану [`doc/planes/improve-modals.md`](../planes/improve-modals.md); легаси-слои (`components/modals/` с `FormModal`, control-компоненты модалок, событие `apply.modal`, data-атрибутные триггеры) удалены.
+Документация по реализации модальных окон в renderer-процессе. Все пути указаны относительно `src/renderer/`. Документ описывает **единственную** реализацию поверх Bootstrap Modal — результат перестройки по плану [`doc/planes/improve-modals.md`](../planes/improve-modals.md); легаси-слои (`components/modals/` с `FormModal`, control-компоненты модалок, событие `apply.modal`, data-атрибутные триггеры открытия) удалены.
 
 ## Общая архитектура
 
@@ -9,23 +9,26 @@
 | Уровень | Файл | Роль |
 |---|---|---|
 | Базовый компонент | [`components/Modal/Modal.tsx`](../../src/renderer/components/Modal/Modal.tsx) | React-обёртка `.modal > .modal-dialog > .modal-content` + секции `Modal.Header/Body/Footer`; рендер через портал в `document.body` |
-| Контроллер | [`components/Modal/controller.ts`](../../src/renderer/components/Modal/controller.ts) | Безреактивная машина состояний: инстанс Bootstrap, подписки на 5 bootstrap-событий, промисы вызовов (`show`→`shown`, `prompt`→`hidden`), политика единственного открытого диалога |
-| Реестр + хук | [`components/Modal/registry.ts`](../../src/renderer/components/Modal/registry.ts), [`components/Modal/useModalDialog.ts`](../../src/renderer/components/Modal/useModalDialog.ts) | Модульный `Map` «id → контроллер»; хук — чистый прокси `show/prompt/close(result?)` по ключу реестра |
+| Контроллер | [`components/Modal/ModalController.ts`](../../src/renderer/components/Modal/ModalController.ts) | Безреактивная машина состояний: инстанс Bootstrap, подписки на 5 bootstrap-событий, промисы вызовов (`show`→`shown`, `prompt`→`hidden`), политика единственного открытого диалога. Общие контракты без React — в [`components/Modal/types.ts`](../../src/renderer/components/Modal/types.ts) |
+| Реестр + хуки | [`components/Modal/registry.ts`](../../src/renderer/components/Modal/registry.ts), [`components/Modal/hooks.ts`](../../src/renderer/components/Modal/hooks.ts) | Модульный `Map` «id → контроллер»; `hooks.ts` — оба хука подкаталога: публичный `useModalDialog` (чистый прокси `show/prompt/close(result?)` по ключу реестра) и внутренний `useModalContext` |
 
 Публичная поверхность подкаталога — баррель [`components/Modal/index.ts`](../../src/renderer/components/Modal/index.ts) (намеренно узкий):
 
 ```ts
 export { Modal } from './Modal';
-export { useModalDialog } from './useModalDialog';
-export type { ModalProps } from './types';
-export type { ModalApi, ModalError, ModalHideEvent, ModalResult } from './controller';
+export type { ModalProps } from './Modal';          // React-тип пропов живёт в файле компонента
+export { useModalDialog } from './hooks';
+export type { ModalApi } from './ModalController';  // Pick по членам класса — рядом с классом
+export type { ModalHideEvent, ModalResult } from './types';
 ```
 
 Всё остальное (контроллер, реестр, контекст `ModalContext`, тестовые двойники) — внутренние файлы и наружу не утекают. Бизнес-диалоги импортируют по относительным путям (`'../Modal'`); алиас `@components/*` в новом коде не используется (помечен на удаление).
 
 ### Канал взаимодействия: только программный вызов
 
-**Data-API Bootstrap не поддерживается** (KTD21). Атрибуты `data-bs-toggle="modal"`, `data-bs-target="#id"`, `data-bs-dismiss`, равно как и data-атрибутные опции (`data-bs-backdrop`, `data-bs-keyboard`) — **не работают**: такие вызовы обходят контроллер, ожидающие промисы не резолвятся, вето `onHide` не срабатывает, конфиг не проходит через reconcile; корректная работа при этом не гарантируется. Конфиг (`backdrop`, `focus`, `keyboard`) передаётся только через JS (`controller.attach(element, config)`). Открытие/закрытие — исключительно через один и тот же хук `useModalDialog(id)`: у вызывающего кода и у содержимого диалога (`close(result?)`).
+**Канал управления — только программный вызов; data-API — лишь для кнопок закрытия** (KTD21, ревизия 2026-12-13). Открытие и конфиг передаются исключительно через один и тот же хук `useModalDialog(id)` (`show`/`prompt`/`close(result?)`) и `controller.attach(element, config)`. Data-атрибуты Bootstrap как каналы управления **не поддерживаются**: `data-bs-toggle="modal"`, `data-bs-target="#id"`, `data-bs-backdrop`, `data-bs-keyboard` обходят контроллер — конфиг не проходит через reconcile, ожидающие промисы не резолвятся; корректная работа при этом не гарантируется.
+
+Единственное исключение — кнопки пользовательского **закрытия**: крестик в `Modal.Header` и кнопки Cancel в футерах бизнес-диалогов делаются обычными Bootstrap-кнопками с `data-bs-dismiss="modal"` **без обработчиков**. Делегат документа, зарегистрированный при импорте модуля `bootstrap`, вызывает `hide()` того же инстанса, что создал контроллер (инстанс найден через `Data`), поэтому закрытие идёт штатными событиями: `hide.bs.modal` (`reason: 'dismiss'` — динамическое вето `onHide` работает) и `hidden.bs.modal` (результат в промисе `prompt()`, восстановление фокуса). Программное закрытие из содержимого диалога (например, после submit) — через `close(result?)`.
 
 Controlled-режима нет: пропа `isOpen` у `<Modal>` не существует (R19); коллбэки смены состояния заменяют зеркала bootstrap-событий `onShown/onHidden`.
 
@@ -42,7 +45,7 @@ export interface ModalProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 ```
 
-Сборка — присоединением секций: `Object.assign(ModalRoot, { Header, Body, Footer })`. Секции читают контекст (`id`, `titleId`, `canClose`, `data`) и закрывают диалог тем же публичным хуком; отдельного пропа закрытия у них нет.
+Сборка — присоединением секций: `Object.assign(ModalRoot, { Header, Body, Footer })`. Секции читают контекст (`id`, `titleId`, `canClose`, `data`); отдельного пропа закрытия нет — крестик шапки представляет собой обычную кнопку `data-bs-dismiss="modal"` (KTD21 рев. 2026-12-13), кнопки футера собирает бизнес-диалог.
 
 ### Props
 
@@ -88,8 +91,9 @@ div.modal.fade              ← корень; классы закреплены 
 
 Контроллер (`ModalController`) — безреактивный класс, создаётся при первом рендере `<Modal>` и подключается к его DOM-узлу. Ключевые гарантии:
 
-- `show(data?)` резолвится на событии `shown`; `prompt(data?)` — на `hidden` результатом; `close(result?)` только **запускает** закрытие и не ждёт его (R8/KTD3). Отдельного `hide()` нет.
-- Результат `close(result?)`: без параметров → `{ ok: false, reason: 'dismiss' }`; форма ошибки `{ ok: false, reason, error? }` проходит как есть; иначе оборачивается в `{ ok: true, data }` (Q2/Q3). Инициатор закрытия различается на `hide.bs.modal`: программный вызов даёт `reason: 'programmatic'`, пользовательский — `'dismiss'`.
+- `show(data?)` резолвится на событии `shown`; `prompt(data?)` — на `hidden` результатом; `close(result?)` — лишь **попытка** закрытия: не ждёт завершения и не даёт обратной связи о нём (R8/KTD3), наблюдение за закрытием — через подписку на `onHidden` или промис `prompt()`. Отдельного `hide()` нет.
+- Результат `close(result?)`: без параметров → `{ ok: false, reason: 'dismiss' }`; форма ошибки `{ ok: false, reason, error? }` проходит как есть; иначе оборачивается в `{ ok: true, data }` (Q2/Q3). Инициатор закрытия различается на `hide.bs.modal`: программный вызов даёт `reason: 'programmatic'`, пользовательский (крестик/Cancel через `data-bs-dismiss`, Esc, фон) — `'dismiss'`.
+- Результат `close(result?)` доходит до ожидающего `prompt()`, **только если закрытие реально состоялось**: вето `onHide` откатывает его; вызов до события `shown` (окно анимации открытия, когда Bootstrap сам сделал бы `hide()` no-op) игнорируется без следа — устаревший результат не утекает между показами (ревью 2026-12-13, замечание 2).
 - **Политика единственного открытого диалога** (KTD23/Q14): слот проверяется среди всех записей реестра по маркеру «открыт» (`show` → `hidden`); повторный in-flight вызов того же контроллера возвращает **тот же промис**; занятый чужим диалогом слот — реджект исключением. Очередь вызовов не поддерживается намеренно.
 - Размонтирование до завершения вызова: ожидающий `prompt()` резолвится `{ ok: false, reason: 'unmount' }`, ожидающий `show()` реджектится; ни один наблюдаемый промис не остаётся висящим (KTD24).
 - Вызовы до подключения контроллера к `<Modal>` реджектятся ошибкой «not attached» — хук отвечает тем же исключением с id диалога.
@@ -106,7 +110,7 @@ const dialog = useModalDialog<boolean>('modal-set-pin');
 
 await dialog.show();                       // Promise<void> — на shown
 const result = await dialog.prompt(data);  // ModalResult<boolean> — на hidden
-dialog.close(true);                        // старт закрытия; не ждёт завершения
+dialog.close(true);                        // попытка закрытия; обратной связи о нём нет
 ```
 
 Хук — чистый прокси по id: ничего не хранит, ни на что не подписывается; поиск контроллера в реестре происходит **в момент вызова**. Стабильный объект через `useMemo` по id. Ключи — голые id без решётки (`modal-set-pin`, а не `#modal-set-pin`).
@@ -149,15 +153,15 @@ async function handleSetPin() {
 
 - id экспортируются константами (`SET_PIN_MODAL_ID`, `DELETE_PIN_MODAL_ID`) — вызывающий код и содержимое диалога ссылаются на один ключ;
 - форма размещается **внутри** `Modal.Body` как `<form id={useId()} onSubmit noValidate>`; submit-кнопка в футере связана нативным атрибутом `form={formId}` (KTD13) — Enter в полях тоже отправляет; встроенной формы и кнопок в базовой `Modal` больше нет;
-- busy-состояние асинхронной операции блокирует закрытие через динамическое вето: `onHide={(e) => { if (busy && e.reason === 'dismiss') e.preventDefault(); }}` — но **программный** сбой закрывает окно сам (`close({ ok: false, reason: 'error', error })`), чтобы вызывающий код обработал результат из промиса;
+- busy-состояние асинхронной операции блокирует **пользовательские** закрытия через динамическое вето: `onHide={(e) => { if (busy && e.reason === 'dismiss') e.preventDefault(); }}`. Крестик и Cancel — кнопки с `data-bs-dismiss="modal"` без обработчиков (KTD21 рев. 2026-12-13): их закрытие приходит как `reason: 'dismiss'` и этим вето блокируется; **программный** close из submit проходит (`close(true)` при успехе, `close({ ok: false, reason: 'error', error })` при сбое), чтобы вызывающий код обработал результат из промиса;
 - сброс полей формы — на `hidden` (побочный эффект ленивого монтирования содержимого);
 - полноэкранный диалог задаётся тем же механизмом: `className="modal-fullscreen"` + `canClose={false}` (R6/Q6).
 
 ## Тесты
 
-Спецификации лежат рядом с исходниками (`<имя>.spec.tsx`, R15): [`Modal.spec.tsx`](../../src/renderer/components/Modal/Modal.spec.tsx), [`controller.spec.ts`](../../src/renderer/components/Modal/controller.spec.ts), [`useModalDialog.spec.tsx`](../../src/renderer/components/Modal/useModalDialog.spec.tsx), [`registry.spec.ts`](../../src/renderer/components/Modal/registry.spec.ts). Импорты — относительные внутри подкаталога; алиасы `@components`/`@api` в тестах не используются (jest их не резолвит — `moduleNameMapper` знает только `@shared`/`@main`).
+Спецификации лежат рядом с исходниками (`<имя>.spec.tsx`, R15): [`Modal.spec.tsx`](../../src/renderer/components/Modal/Modal.spec.tsx), [`ModalController.spec.ts`](../../src/renderer/components/Modal/ModalController.spec.ts), [`hooks.spec.tsx`](../../src/renderer/components/Modal/hooks.spec.tsx), [`registry.spec.ts`](../../src/renderer/components/Modal/registry.spec.ts). Импорты — относительные внутри подкаталога; алиасы `@components`/`@api` в тестах не используются (jest их не резолвит — `moduleNameMapper` знает только `@shared`/`@main`).
 
-Bootstrap в jsdom не выполняет CSS-переходы, поэтому реальные события `shown`/`hidden` никогда не приходят. Спецификации мокнут `'bootstrap'` синхронным двойником [`fakeBootstrap.ts`](../../src/renderer/components/Modal/fakeBootstrap.ts) (события диспатчатся на элемент; флаг `deferShown` моделирует окно «открыт, но show ещё не завершился»). Реестр — модульный синглтон: каждый тест снимает созданные записи (`afterEach`).
+Bootstrap в jsdom не выполняет CSS-переходы, поэтому реальные события `shown`/`hidden` никогда не приходят. Спецификации мокнут `'bootstrap'` синхронным двойником [`BootstrapModalMock.ts`](../../src/renderer/components/Modal/BootstrapModalMock.ts) (события диспатчатся на элемент; флаг `deferShown` моделирует окно «открыт, но show ещё не завершился»). Реестр — модульный синглтон: каждый тест снимает созданные записи (`afterEach`).
 
 ## Поддерживаемые классы `.modal-dialog` (R17)
 
@@ -179,7 +183,7 @@ Bootstrap в jsdom не выполняет CSS-переходы, поэтому 
 
 ## Сводка рекомендуемых практик
 
-- Открывать и закрывать диалоги **только** через `useModalDialog(id)`; data-атрибуты Bootstrap (`data-bs-toggle`, `data-bs-target`, `data-bs-dismiss`) не использовать — они не поддерживаются (KTD21).
+- Открывать диалоги **только** через `useModalDialog(id)`; data-атрибуты для открытия и конфига (`data-bs-toggle`, `data-bs-target`, `data-bs-backdrop`, `data-bs-keyboard`) не использовать — они не поддерживаются (KTD21). Кнопки закрытия (крестик, Cancel) делать обычными кнопками с `data-bs-dismiss="modal"` без обработчиков: контроллер получает такое закрытие штатными событиями hide/hidden (KTD21 рев. 2026-12-13).
 - Id диалога экспортировать константой из бизнес-диалога; ключи — голые id без решётки.
 - Не передавать базовый класс `modal-dialog` вручную; варианты оформления — только через `className`.
 - Блокирующим диалогам задавать `canClose={false}`; во время асинхронных операций в бизнес-кода использовать динамическое вето `onHide`, а не статический проп.

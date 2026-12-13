@@ -1,6 +1,6 @@
-import { ModalController } from './controller';
-import type { ModalHideEvent, ModalResult } from './controller';
-import { FakeBootstrapModal } from './fakeBootstrap';
+import { ModalController } from './ModalController';
+import type { ModalConfig, ModalHideEvent, ModalResult } from './types';
+import { BootstrapModalMock } from './BootstrapModalMock';
 import { register } from './registry';
 
 // Анимации Bootstrap в jsdom не выполняются (недостаток 13): реальные `shown`/`hidden`
@@ -8,7 +8,7 @@ import { register } from './registry';
 // который диспатчит события Bootstrap на элемент — семантика show/hide/dispose сохранена.
 // Фабрика мока хоистится до импортов — двойник берётся через require внутри неё.
 jest.mock('bootstrap', () => ({
-  Modal: require('./fakeBootstrap').FakeBootstrapModal,
+  Modal: require('./BootstrapModalMock').BootstrapModalMock,
 }));
 
 interface Harness {
@@ -19,7 +19,9 @@ interface Harness {
 
 const harnessUndos: Array<() => void> = [];
 
-const makeHarness = (): Harness => {
+const makeHarness = (
+  config: ModalConfig = { backdrop: true, focus: true, keyboard: true },
+): Harness => {
   const controller = new ModalController();
   const element = document.createElement('div');
   document.body.appendChild(element);
@@ -29,12 +31,12 @@ const makeHarness = (): Harness => {
     controller,
   );
   harnessUndos.push(undoRegister);
-  controller.attach(element, { backdrop: true, focus: true, keyboard: true });
+  controller.attach(element, config);
   return { controller, element, undoRegister };
 };
 
 beforeEach(() => {
-  FakeBootstrapModal.reset();
+  BootstrapModalMock.reset();
 });
 
 afterEach(() => {
@@ -53,7 +55,7 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
     try {
       await controller.show(); // двойник диспатчит show+shown синхронно
       expect(controller.isOpen()).toBe(true); // KTD23/Q18: слот занят с события show до hidden
-      expect(FakeBootstrapModal.last?.config).toEqual({
+      expect(BootstrapModalMock.last?.config).toEqual({
         backdrop: true,
         focus: true,
         keyboard: true,
@@ -161,7 +163,7 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
   test('размонтирование во время show(): промис реджектится исключением (KTD24)', async () => {
     // Отложенный режим двойника: между `show.bs.modal` и `shown.bs.modal` в реальном Bootstrap
     // идёт анимация — именно это окно «открыт, но shown ещё не пришёл» и моделируем.
-    FakeBootstrapModal.deferShown = true;
+    BootstrapModalMock.deferShown = true;
     const { controller, undoRegister } = makeHarness();
     try {
       const showing = controller.show(); // диалог открыт, `shown` ещё не диспатчился
@@ -174,10 +176,15 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
     }
   });
 
-  test('статический canClose=false блокирует только пользовательские попытки закрытия (R3/KTD8/Q13)', async () => {
-    const { controller, element, undoRegister } = makeHarness();
+  test('конфиг с keyboard: false блокирует только пользовательские попытки закрытия (R3/KTD8/Q13)', async () => {
+    // <Modal> выводит конфиг из пропа `canClose` (R3/KTD17): `false` → `{ backdrop: 'static', focus: true, keyboard: false }`.
+    // Контроллер флаг `canClose` не хранит — читает фактически действующий конфиг (ревью 2026-12-13, замечание 13).
+    const { controller, element, undoRegister } = makeHarness({
+      backdrop: 'static',
+      focus: true,
+      keyboard: false,
+    });
     try {
-      controller.setCanClose(false);
       // Диалог открывается через prompt(): до `hidden` контроллер остаётся in-flight (KTD23),
       // поэтому отдельный show()+prompt() вернул бы тот же промис — путь смешивать нельзя.
       const closing = controller.prompt();
@@ -190,7 +197,7 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
       element.dispatchEvent(userHide);
       expect(userHide.defaultPrevented).toBe(true);
 
-      // Программное закрытие статическим canClose не блокируется (Q13): вето отклоняет лишь dismiss.
+      // Программное закрытие статической конфигурацией не блокируется (Q13): вето отклоняет лишь dismiss.
       controller.close();
       await expect(closing).resolves.toEqual({ ok: false, reason: 'dismiss' });
     } finally {
@@ -226,6 +233,51 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
     }
   });
 
+  test('close() под вето откатывает результат: последующее пользовательское закрытие даёт чистый dismiss (ревью 2026-12-13, замечание 2)', async () => {
+    const { controller, undoRegister } = makeHarness();
+    try {
+      let veto = false;
+      controller.setHandlers({
+        onHide: (event: ModalHideEvent) => {
+          if (veto) event.preventDefault();
+        },
+      });
+      const closing = controller.prompt();
+
+      // Программный close под вето не состоялся: результат не должен ждать будущий hidden.
+      veto = true;
+      controller.close('stale-result');
+      expect(controller.isOpen()).toBe(true);
+
+      // Пользователь закрывает диалог (например, × через data-bs-dismiss — hide() инстанса):
+      // промис резолвится фактическим исходом, а не откатанным 'stale-result'.
+      veto = false;
+      BootstrapModalMock.last!.hide();
+      await expect(closing).resolves.toEqual({ ok: false, reason: 'dismiss' });
+    } finally {
+      undoRegister();
+      controller.detach();
+    }
+  });
+
+  test('close() до события shown игнорируется — без «висящего» результата из окна анимации открытия (ревью 2026-12-13, замечание 2)', async () => {
+    BootstrapModalMock.deferShown = true; // окно «открыт, но show ещё не завершился»: hide() был бы no-op
+    const { controller, undoRegister } = makeHarness();
+    try {
+      const closing = controller.prompt();
+      expect(controller.isOpen()).toBe(true); // слот занят с события show
+
+      controller.close('stale-result'); // проигнорирован: Bootstrap сам не закрыл бы диалог сейчас
+      BootstrapModalMock.last!.flushShown(); // анимация открытия завершилась
+      BootstrapModalMock.last!.hide(); // пользователь закрыл диалог (× через data-bs-dismiss)
+
+      await expect(closing).resolves.toEqual({ ok: false, reason: 'dismiss' });
+    } finally {
+      undoRegister();
+      controller.detach();
+    }
+  });
+
   test('preventDefault() в onShow отменяет показ: слот не занят, вызов реджектится (KTD16)', async () => {
     const { controller, undoRegister } = makeHarness();
     try {
@@ -254,7 +306,7 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
         keyboard: false,
       });
       expect(controller.isOpen()).toBe(true);
-      expect(FakeBootstrapModal.last?.config).toEqual({
+      expect(BootstrapModalMock.last?.config).toEqual({
         backdrop: true,
         focus: true,
         keyboard: true,
@@ -263,13 +315,13 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
       const closing = controller.prompt();
       controller.close();
       await closing; // на hidden применяется отложенный конфиг — старый инстанс уничтожен, создан новый
-      expect(FakeBootstrapModal.last?.config).toEqual({
+      expect(BootstrapModalMock.last?.config).toEqual({
         backdrop: 'static',
         focus: true,
         keyboard: false,
       });
       expect(
-        FakeBootstrapModal.instances.filter((i) => !i.disposed),
+        BootstrapModalMock.instances.filter((i) => !i.disposed),
       ).toHaveLength(1); // ровно один живой
     } finally {
       undoRegister();
@@ -286,7 +338,7 @@ describe('ModalController — жизненный цикл вызова (R8, KTD2
 
       controller.detach();
 
-      expect(FakeBootstrapModal.last?.disposed).toBe(true);
+      expect(BootstrapModalMock.last?.disposed).toBe(true);
       expect(document.body.classList.contains('modal-open')).toBe(false);
       expect(document.body.style.overflow).toBe('');
 

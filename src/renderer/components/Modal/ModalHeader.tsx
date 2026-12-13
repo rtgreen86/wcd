@@ -1,7 +1,6 @@
 import classNames from 'classnames';
 import type { HTMLAttributes } from 'react';
-import { useModalContext } from './ModalContext';
-import { useModalDialog } from './useModalDialog';
+import { useModalContext } from './hooks';
 
 /**
  * `.modal-header` (R4/R5): заголовок передаётся children в `.modal-title` — `<h1>`, так как
@@ -10,12 +9,13 @@ import { useModalDialog } from './useModalDialog';
  *
  * Данных через пропы не получает: `titleId` (для связки `.modal-title` ↔ `aria-labelledby`)
  * и `canClose` читаются из контекста (KTD14/KTD15). Крестик рендерится только при `canClose`
- * и закрывает диалог через тот же публичный хук — путь пользовательского закрытия
- * (`reason: 'dismiss'`, KTD8); data-атрибуты Bootstrap здесь не используются (KTD21).
+ * и является обычной Bootstrap-кнопкой с `data-bs-dismiss="modal"` без обработчика (KTD21,
+ * ревизия 2026-12-13): делегат вызывает `hide()` инстанса контроллера, поэтому закрытие
+ * приходит через штатные события как пользовательское (`reason: 'dismiss'`, KTD8), и динамическое
+ * вето `onHide` работает.
  */
 export const ModalHeader = ({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) => {
-  const { id, titleId, canClose } = useModalContext();
-  const dialog = useModalDialog(id);
+  const { titleId, canClose } = useModalContext();
 
   return (
     <div className={classNames('modal-header', className)} {...rest}>
@@ -23,7 +23,7 @@ export const ModalHeader = ({ children, className, ...rest }: HTMLAttributes<HTM
         {children}
       </h1>
       {canClose && (
-        <button type="button" className="btn-close" aria-label="Close" onClick={() => dialog.close()} />
+        <button type="button" className="btn-close" aria-label="Close" data-bs-dismiss="modal" />
       )}
     </div>
   );

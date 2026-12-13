@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext } from 'react';
 
 /**
  * Внутренний контекст содержимого диалога (KTD19): секции получают `titleId` и `canClose`,
@@ -29,12 +29,3 @@ export interface ModalContextValue {
 }
 
 export const ModalContext = createContext<ModalContextValue | null>(null);
-
-/** Хук содержимого диалога: бросает ошибку вне `<Modal>` (KTD19). */
-export const useModalContext = (): ModalContextValue => {
-  const value = useContext(ModalContext);
-  if (!value) {
-    throw new Error('useModalContext() must be used within <Modal>.');
-  }
-  return value;
-};

@@ -7,63 +7,29 @@
  * маркер «открыт» (KTD23/Q18); политику единственного открытого диалога без очереди
  * (KTD23/Q14). Конструктор чист — побочных эффектов не имеет (KTD9).
  *
- * Файл намеренно без React-импортов: связка с React живёт в `Modal.tsx`/`useModalDialog.ts`.
+ * Файл намеренно без React-импортов: связка с React живёт в `Modal.tsx`/`hooks.ts`.
+ * Общие контракты (`ModalResult`, `ModalConfig`, `ModalHideEvent`, `ModalHandlers`) — в `types.ts`;
+ * здесь остаются только производные от класса типы и внутренняя механика.
  */
 
 import { Modal as BootstrapModal } from 'bootstrap';
 import { entries, type RegistryDialog } from './registry';
-
-// ── Типы контракта императивного вызова (без React; R8, KTD2–KTD4) ───────────
-
-/** Форма сбоя отправки в результате `prompt()` (Q3/R8): сбой — значение результата, а не исключение. */
-export type ModalError = { ok: false; reason: 'error'; error?: Error };
-
-/** Четырёхвариантный результат `prompt()` (R8): успех / отмена / сбой / размонтирование. */
-export type ModalResult<R> =
-  | { ok: true; data: R }
-  | { ok: false; reason: 'dismiss' | 'unmount' }
-  | ModalError;
-
-/**
- * Конфиг Bootstrap-инстанса (KTD17). Выводится внутри `Modal` из пропа `canClose`
- * (`false` → `backdrop: 'static'`, `keyboard: false`); отдельных пропов `backdrop`/`keyboard` нет.
- */
-export interface ModalConfig {
-  backdrop: boolean | 'static';
-  focus: boolean;
-  keyboard: boolean;
-}
-
-/**
- * Собственный объект события `onHide` (KTD16/R10) — не нативное DOM-событие.
- * Синхронный `preventDefault()` отклоняет закрытие; вето действует на **все** закрытия,
- * включая программное `close(result?)` (Q13 решён).
- */
-export interface ModalHideEvent {
-  /** Инициатор закрытия: пользователь (`dismiss`) либо программный вызов `close()` (`programmatic`). */
-  reason: 'dismiss' | 'programmatic';
-  preventDefault(): void;
-}
-
-/**
- * Коллбэки контроллера — зеркала событий Bootstrap, именуются строго `onX` (R10).
- * Актуальные значения подставляются извне через `setHandlers`, поэтому подписки
- * не пересоздаются (KTD5, latest-ref). Проп `hidePrevented` наружу не создан — ровно
- * четыре канала подписок по R10 (Q10 решён).
- */
-export interface ModalHandlers {
-  onShow?: (event: CustomEvent) => void;
-  onShown?: (event: CustomEvent) => void;
-  onHide?: (event: ModalHideEvent) => void;
-  onHidden?: (event: CustomEvent) => void;
-}
+import type { ModalConfig, ModalHandlers, ModalHideEvent, ModalResult } from './types';
 
 /**
  * Ровно три метода — публичная поверхность вызова диалога (R8, KTD3): `show` резолвится
- * на `shown`, `prompt` — на `hidden`; `close(result?)` только стартует закрытие и не ждёт
- * его завершения. Отдельного `hide()` нет: закрытие — это `close()`.
+ * на `shown`, `prompt` — на `hidden`; `close(result?)` — лишь попытка закрытия: не ждёт его
+ * завершения и не даёт обратной связи о нём, наблюдение за закрытием — через подписку на
+ * `onHidden` или промис `prompt()`. Отдельного `hide()` нет: закрытие — это `close()`.
+ *
+ * Оставлен в файле контроллера, а не в `types.ts`: это `Pick` по членам класса, вынос создал бы
+ * циклическую зависимость типов. Отдельно экспортируемого именованного типа ошибки нет —
+ * форму сбоя сужает приватный алиас `CloseFailure` (ревью 2026-12-13, замечание 5).
  */
 export type ModalApi<D = unknown, R = unknown> = Pick<ModalController<D, R>, 'show' | 'prompt' | 'close'>;
+
+/** Форма ошибки результата `close(result?)` — сужение варианта `'error'` из `ModalResult<R>` (Q3/R8). */
+type CloseFailure<R> = Extract<ModalResult<R>, { ok: false; reason: 'error' }>;
 
 // ── Внутренние хелперы ───────────────────────────────────────────────────────
 
@@ -90,15 +56,15 @@ const configsEqual = (a: ModalConfig | null, b: ModalConfig): boolean =>
  * Нормализация аргумента `close(result?)` (Q2/Q3): без параметров — `{ ok: false, reason: 'dismiss' }`;
  * форма ошибки (`{ ok: false, ... }`) проходит как есть; иначе результат оборачивается в успех.
  */
-const normalizeCloseResult = <R>(result?: R | ModalError): ModalResult<R> => {
+const normalizeCloseResult = <R>(result?: R | CloseFailure<R>): ModalResult<R> => {
   if (result === undefined) {
     return { ok: false, reason: 'dismiss' };
   }
   // Runtime-проверка формы ошибки: значение с `ok: false` — ошибка и проходит как есть.
   // Generic `R` теоретически тоже может содержать поле `ok`, поэтому различие делаем
   // только по значению флага, а не по структуре типа (Q2/Q3).
-  if (typeof result === 'object' && result !== null && (result as ModalError).ok === false) {
-    return result as ModalError; // совместимо с веткой ошибки `ModalResult<R>`
+  if (typeof result === 'object' && result !== null && (result as CloseFailure<R>).ok === false) {
+    return result as CloseFailure<R>; // совместимо с веткой ошибки `ModalResult<R>`
   }
   return { ok: true, data: result as R };
 };
@@ -116,9 +82,6 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
   /** Флаг «слушатели навешены»: за один цикл подключения добавляются один раз (KTD5/KTD18). */
   private listening = false;
 
-  /** Значение `canClose`, читаемое обработчиками из поля; runtime-проверка только для пользовательских попыток (R3/KTD8). */
-  private canClose = true;
-
   /** Последние коллбэки (KTD5): обновляются через `setHandlers`, подписки не пересоздаются. */
   private handlers: ModalHandlers = {};
 
@@ -131,16 +94,38 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
 
   /** Маркер «открыт»: ставится событием `show`, снимается событием `hidden` (KTD23/Q18). */
   private open = false;
-  /** In-flight: от вызова `show()`/`prompt()` до события `hidden` — окно повторных вызовов (KTD23). */
-  private inFlight = false;
-  /** Промис текущего вызова: повторный in-flight вызов возвращает тот же промис (KTD23). */
+  /**
+   * Событие `shown` наступило. Только с этого момента Bootstrap позволяет `hide()`: во время
+   * анимации открытия он — no-op (`_isTransitioning`), и записывать ради такого вызова
+   * `close()` результат означало бы утечку (ревью 2026-12-13, замечание 2). Снимается на `hidden`.
+   */
+  private shown = false;
+  /**
+   * Промис текущего вызова — источник истины о состоянии in-flight (KTD23): повторный вызов
+   * возвращает тот же промис; `null` — вызова нет. Все переходы состояния обнуляют его вместе
+   * с маркерами ожидания, поэтому производный от него флаг эквивалентен прежнему полю.
+   */
   private activeCall: Promise<unknown> | null = null;
+
+  /**
+   * In-flight: от вызова `show()`/`prompt()` до события `hidden` — окно повторных вызовов (KTD23).
+   * Производный маркер (ревью 2026-12-13, замечание 8): отдельное поле не нужно. Обратный вывод
+   * (`activeCall` из `pendingShown`/`pendingClosed`) неэквивалентен: после события `shown` вызов
+   * `prompt()` ещё в полёте до `hidden`, а `pendingShown` уже обнулён.
+   */
+  private get inFlight(): boolean {
+    return this.activeCall !== null;
+  }
 
   /** Ожидание события `shown`: резолвится в `show()`. */
   private pendingShown: Deferred<void> | null = null;
   /** Ожидание события `hidden`: создаётся только вызовом `prompt()`. */
   private pendingClosed: Deferred<ModalResult<R>> | null = null;
-  /** Результат, переданный в `close(result?)`, — уходит в промис `prompt()` на `hidden` (KTD2). */
+  /**
+   * Бизнес-результат из `close(result?)`: уходит в промис `prompt()` на `hidden`, только если
+   * закрытие реально состоялось — вето `onHide` откатывает его, а вызов до события `shown`
+   * ничего не записывает (ревью 2026-12-13, замечание 2).
+   */
   private pendingResult: ModalResult<R> | null = null;
 
   /** Флаг программного закрытия: различает инициатора события `hide.bs.modal` (KTD16). */
@@ -164,6 +149,7 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
   };
 
   private handleShown = (event: CustomEvent): void => {
+    this.shown = true; // диалог полностью открыт: с этого момента hide() разрешён (замечание 2)
     this.pendingShown?.resolve(undefined);
     this.pendingShown = null;
     this.handlers.onShown?.(event);
@@ -171,19 +157,29 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
 
   private handleHide = (event: CustomEvent): void => {
     const reason: ModalHideEvent['reason'] = this.programmaticClose ? 'programmatic' : 'dismiss';
-    // R3/KTD8: runtime-проверка `canClose` применяется только к пользовательским попыткам;
-    // программный `close()` статическим `canClose` не блокируется — его отклоняет лишь
-    // динамическое вето `onHide` (Q13 решён).
-    if (!this.canClose && reason === 'dismiss') {
+    // R3/KTD8: статическая отменяемость проверяется по фактически действующему конфигу
+    // (`pendingConfig ?? config` — самый актуальный; пока диалог открыт, новый конфиг живёт
+    // в `pendingConfig`, KTD18/Q5), и только к пользовательским попыткам. Флага `canClose`
+    // контроллер не хранит (ревью 2026-12-13, замечание 13): `Modal` выводит конфиг из пропа,
+    // а обработчику достаточно `keyboard: false`. Программный `close()` статикой не блокируется —
+    // его отклоняет лишь динамическое вето `onHide` (Q13 решён).
+    const effective = this.pendingConfig ?? this.config;
+    if (effective && !effective.keyboard && reason === 'dismiss') {
       event.preventDefault();
     }
     this.handlers.onHide?.({ reason, preventDefault: () => event.preventDefault() });
+    // Ревью 2026-12-13 (замечание 2): если закрытие отклонено — вето `onHide` или внешним
+    // слушателем на `hide.bs.modal` — оно не состоялось: откатываем результат из `close()`,
+    // чтобы устаревшие данные не утекли в следующее фактическое `hidden`.
+    if (reason === 'programmatic' && event.defaultPrevented) {
+      this.pendingResult = null;
+    }
   };
 
   private handleHidden = (event: CustomEvent): void => {
     this.open = false; // KTD23/Q18: слот освобождён.
-    this.inFlight = false;
-    this.activeCall = null;
+    this.shown = false;
+    this.activeCall = null; // in-flight снят тем же переходом (getter выше)
 
     const result: ModalResult<R> = this.pendingResult ?? { ok: false, reason: 'dismiss' };
     this.pendingResult = null;
@@ -211,7 +207,6 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
     try {
       this.assertSlotFree();
       this.pendingShown = waiter;
-      this.inFlight = true;
       this.activeCall = waiter.promise;
 
       // KTD2: данные фиксируются в React-state до показа (коммит ждёт `flushSync` внутри запросчика).
@@ -238,7 +233,6 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
     try {
       this.assertSlotFree();
       this.pendingClosed = closed;
-      this.inFlight = true;
       this.activeCall = closed.promise;
 
       this.commitRequester?.(data);
@@ -256,20 +250,24 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
   }
 
   /**
-   * Запускает закрытие и не ждёт его завершения (R8/KTD3). Результат: данные успеха, форма
-   * ошибки или ничего (тогда `{ ok: false; reason: 'dismiss' }`, Q2/Q3); при открытии через
-   * `prompt()` результат уходит в промис этого вызова. Статическое `canClose` программное
-   * закрытие не блокирует; динамическое вето `onHide` отклоняет любое закрытие (Q13).
+   * Попытка закрытия — fire-and-forget (R8/KTD3): не ждёт завершения и не даёт обратной связи
+   * о нём; наблюдение за закрытием — через подписку на `onHidden` или промис `prompt()`.
+   * Аргумент `result` (данные успеха, форма ошибки или ничего → `{ ok: false; reason: 'dismiss' }`,
+   * Q2/Q3) доходит до ожидающего `prompt()`, только если закрытие реально состоялось: вето
+   * `onHide` откатывает его, а вызов до события `shown` игнорируется — во время анимации открытия
+   * Bootstrap сам сделал бы `hide()` no-op (ревью 2026-12-13, замечание 2). Статическая отменяемость
+   * (конфиг с `keyboard: false`, выводится из `canClose={false}`) программное закрытие не блокирует;
+   * динамическое вето `onHide` отклоняет любое закрытие (Q13).
    */
-  close(result?: R | ModalError): void {
-    if (!this.instance || !this.open) {
-      return; // диалог не открыт — закрывать нечего
+  close(result?: R | CloseFailure<R>): void {
+    if (!this.instance || !this.open || !this.shown) {
+      return; // диалог не открыт либо shown ещё не пришёл — закрывать пока нечем
     }
 
     this.pendingResult = normalizeCloseResult<R>(result);
 
     // KTD16/Q13: программное закрытие проходит через тот же путь `hide.bs.modal`; при отклонении
-    // вето диалог остаётся открытым, а ожидающий `prompt()` ждёт фактического `hidden`.
+    // вето диалог остаётся открытым, а pendingResult откатывается в handleHide.
     this.programmaticClose = true;
     try {
       this.instance.hide();
@@ -296,11 +294,15 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
     if (!this.listening) {
       // KTD5/KTD18: слушатели навешиваются один раз и снимаются при `detach()`; они зависят
       // от элемента, а не от инстанса, поэтому пересоздание инстанса их не трогает.
-      element.addEventListener('show.bs.modal', this.handleShow);
-      element.addEventListener('shown.bs.modal', this.handleShown);
-      element.addEventListener('hide.bs.modal', this.handleHide);
-      element.addEventListener('hidden.bs.modal', this.handleHidden);
-      element.addEventListener('hidePrevented.bs.modal', this.handleHidePrevented);
+      // Касты к `EventListener`: обработчики типизированы конкретным `CustomEvent`, тогда как
+      // DOM-подпись ожидает `Event`. Проектный tсconfig без `strict` принимает это бивариантно,
+      // но IDE с stricter-настройками показывает TS2769 — касты делают запись корректной при
+      // любой конфигурации (ревью 2026-12-13, замечание 6).
+      element.addEventListener('show.bs.modal', this.handleShow as EventListener);
+      element.addEventListener('shown.bs.modal', this.handleShown as EventListener);
+      element.addEventListener('hide.bs.modal', this.handleHide as EventListener);
+      element.addEventListener('hidden.bs.modal', this.handleHidden as EventListener);
+      element.addEventListener('hidePrevented.bs.modal', this.handleHidePrevented as EventListener);
       this.listening = true;
     }
 
@@ -328,11 +330,12 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
   detach(): void {
     const element = this.element;
     if (element && this.listening) {
-      element.removeEventListener('show.bs.modal', this.handleShow);
-      element.removeEventListener('shown.bs.modal', this.handleShown);
-      element.removeEventListener('hide.bs.modal', this.handleHide);
-      element.removeEventListener('hidden.bs.modal', this.handleHidden);
-      element.removeEventListener('hidePrevented.bs.modal', this.handleHidePrevented);
+      // Касты зеркалят `attach()` (там — объяснение; ревью 2026-12-13, замечание 6).
+      element.removeEventListener('show.bs.modal', this.handleShow as EventListener);
+      element.removeEventListener('shown.bs.modal', this.handleShown as EventListener);
+      element.removeEventListener('hide.bs.modal', this.handleHide as EventListener);
+      element.removeEventListener('hidden.bs.modal', this.handleHidden as EventListener);
+      element.removeEventListener('hidePrevented.bs.modal', this.handleHidePrevented as EventListener);
       this.listening = false;
     }
 
@@ -355,19 +358,14 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
 
     // Сброс состояния (KTD18): объект остаётся пригодным к повторному attach.
     this.open = false;
-    this.inFlight = false;
-    this.activeCall = null;
+    this.shown = false;
+    this.activeCall = null; // in-flight снят тем же переходом (getter выше)
     this.pendingResult = null;
     this.showCancelled = false;
     this.programmaticClose = false;
     this.config = null;
     this.pendingConfig = null;
     this.element = null;
-  }
-
-  /** Устанавливает актуальное `canClose`, читаемое обработчиками из поля (R3/KTD8). */
-  setCanClose(canClose: boolean): void {
-    this.canClose = canClose;
   }
 
   /** Обновляет коллбэки без пересоздания подписок (KTD5, latest-ref). */
@@ -402,8 +400,7 @@ export class ModalController<D = unknown, R = unknown> implements RegistryDialog
   private resetCallState(): void {
     this.pendingShown = null;
     this.pendingClosed = null;
-    this.inFlight = false;
-    this.activeCall = null;
+    this.activeCall = null; // in-flight снят тем же переходом (getter выше)
     this.showCancelled = false;
   }
 

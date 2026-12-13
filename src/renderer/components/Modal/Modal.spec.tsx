@@ -3,15 +3,15 @@ import { render, screen, act, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import { Modal } from './Modal';
-import { useModalContext } from './ModalContext';
+import { useModalContext } from './hooks';
 import { get, entries } from './registry';
-import { FakeBootstrapModal } from './fakeBootstrap';
+import { BootstrapModalMock } from './BootstrapModalMock';
 
 // Анимации Bootstrap в jsdom не выполняются (недостаток 13): реальные `shown`/`hidden`
-// никогда не приходят. Синхронный двойник имитирует их события — см. fakeBootstrap.ts.
+// никогда не приходят. Синхронный двойник имитирует их события — см. BootstrapModalMock.ts.
 // Фабрика мока хоистится до импортов — двойник берётся через require внутри неё.
 jest.mock('bootstrap', () => ({
-  Modal: require('./fakeBootstrap').FakeBootstrapModal,
+  Modal: require('./BootstrapModalMock').BootstrapModalMock,
 }));
 
 const DataConsumer = () => {
@@ -37,7 +37,7 @@ const openAndClose = async (id: string, data?: unknown): Promise<void> => {
 afterEach(() => {
   cleanup(); // размонтирует компоненты и снимает записи реестра (cleanup-эффект <Modal>)
   document.body.innerHTML = '';
-  FakeBootstrapModal.reset();
+  BootstrapModalMock.reset();
 });
 
 describe('<Modal> — базовый компонент (R2, R17, KTD6–KTD15)', () => {
@@ -146,7 +146,7 @@ describe('<Modal> — базовый компонент (R2, R17, KTD6–KTD15)'
       void closing.catch((): void => undefined);
     });
 
-    expect(FakeBootstrapModal.last?.config).toMatchObject({
+    expect(BootstrapModalMock.last?.config).toMatchObject({
       backdrop: 'static',
       keyboard: false,
     });
@@ -158,7 +158,7 @@ describe('<Modal> — базовый компонент (R2, R17, KTD6–KTD15)'
     });
   });
 
-  test('крестик в шапке закрывает диалог через публичный хук — dismiss (KTD8/KTD21)', async () => {
+  test('крестик в шапке — кнопка data-bs-dismiss без обработчика; закрытие приходит как dismiss (KTD8/KTD21 рев. 2026-12-13)', async () => {
     render(
       <Modal id="spec-modal-closebtn">
         <Modal.Header>Title</Modal.Header>
@@ -166,15 +166,25 @@ describe('<Modal> — базовый компонент (R2, R17, KTD6–KTD15)'
       </Modal>,
     );
 
-    // Открываем и ЖДЁМ flush содержимого: клик по крестику возможен только после монтирования.
+    // Открываем и ЖДЁМ flush содержимого: крестик доступен только после монтирования.
     let closing!: Promise<unknown>;
     await act(async () => {
       closing = get('spec-modal-closebtn')!.prompt();
       void closing.catch((): void => undefined);
     });
 
+    const cross = screen.getByRole('button', { name: /close/i });
+    expect(cross).toHaveAttribute('data-bs-dismiss', 'modal'); // обычная Bootstrap-кнопка, onClick нет
+
+    // Клик по самой кнопке ничего не закрывает: в проде делегат документа Bootstrap вызывает
+    // hide() найденного инстанса; в jsdom делегирования нет — эмулируем именно этот вызов.
     act(() => {
-      screen.getByRole('button', { name: /close/i }).click(); // программный путь закрытия из содержимого
+      cross.click();
+    });
+    expect(screen.queryByText('Body')).toBeInTheDocument(); // диалог ещё открыт
+
+    act(() => {
+      BootstrapModalMock.last!.hide(); // что делает делегат data-bs-dismiss в проде
     });
 
     await expect(closing).resolves.toEqual({ ok: false, reason: 'dismiss' });
@@ -229,7 +239,7 @@ describe('<Modal> — базовый компонент (R2, R17, KTD6–KTD15)'
     unmount();
 
     expect(get('spec-modal-unmount')).toBeUndefined(); // unregister() сработал
-    expect(FakeBootstrapModal.instances.some((i) => !i.disposed)).toBe(false); // detach() уничтожил инстанс
+    expect(BootstrapModalMock.instances.some((i) => !i.disposed)).toBe(false); // detach() уничтожил инстанс
     expect(document.body.classList.contains('modal-open')).toBe(false); // стили body восстановлены
   });
 

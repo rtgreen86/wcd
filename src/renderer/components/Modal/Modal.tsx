@@ -1,15 +1,14 @@
 import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import classNames from 'classnames';
-import { ModalController } from './controller';
-import type { ModalHideEvent } from './controller';
+import { ModalController } from './ModalController';
+import type { ModalHideEvent } from './types';
 import { register } from './registry';
 import { ModalContext } from './ModalContext';
 import { ModalHeader } from './ModalHeader';
 import { ModalBody } from './ModalBody';
 import { ModalFooter } from './ModalFooter';
-import type { ModalProps } from './types';
 
 /**
  * Проверка наличия `Modal.Header` среди children (R18/KTD25): если шапки нет вообще,
@@ -27,6 +26,45 @@ const hasHeaderSection = (children: ReactNode): boolean => {
   });
   return found;
 };
+
+/**
+ * Публичные пропы базовой `<Modal>`.
+ *
+ * React-тип пропов живёт в файле компонента (ревью 2026-12-13, замечание 4); общие контракты
+ * без React — в `types.ts`. Собственная публичная поверхность минимальна (R3/R10): id диалога,
+ * статическая отменяемость `canClose` и ровно четыре зеркала событий Bootstrap, именуемых
+ * строго `onX`. Всё остальное приходит rest-спредом на корневой `.modal` (KTD25/R18) — включая
+ * aria-атрибуты доступности. Контролируемого режима (`isOpen`) нет: открытие/закрытие выполняется
+ * только программно через хук `useModalDialog(id)` (R19).
+ */
+export interface ModalProps extends HTMLAttributes<HTMLDivElement> {
+  /**
+   * Id диалога: ключ реестра контроллеров и DOM-id корневого `.modal` (R8, KTD10).
+   * Формат — голый id без решётки; как CSS-селектор не используется.
+   */
+  id: string;
+
+  /**
+   * Статическая отменяемость, значение по умолчанию `true` (R3, Q5 решён): при `false`
+   * блокируются все пользовательские попытки закрытия (Esc, backdrop, крестик), а экземпляр
+   * Bootstrap создаётся с конфигом `{ backdrop: 'static', keyboard: false }`. Программный
+   * `close(result?)` этим пропом не блокируется; отклонить его может только динамическое
+   * вето через `onHide` (KTD16, Q13 решён). Контроллеру сам флаг не передаётся — ему
+   * достаточно вычисленного конфига (ревью 2026-12-13, замечание 13).
+   */
+  canClose?: boolean;
+
+  /** Зеркала событий Bootstrap (R10/KTD5); актуальные значения подставляются контроллеру на каждом рендере. */
+  onShow?: (event: CustomEvent) => void;
+  onShown?: (event: CustomEvent) => void;
+  /**
+   * Событие закрытия — собственный объект `{ reason: 'dismiss' | 'programmatic', preventDefault() }`,
+   * а не нативное DOM-событие Bootstrap (KTD16): синхронный `preventDefault()` отклоняет
+   * любое закрытие, включая программное.
+   */
+  onHide?: (event: ModalHideEvent) => void;
+  onHidden?: (event: CustomEvent) => void;
+}
 
 const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, onHidden, children, ...rest }: ModalProps) => {
   // Контроллер создаётся при первом рендере: конструктор без побочных эффектов, поэтому
@@ -61,12 +99,9 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
   // неуправляемых полей между показами и ленивый рендер тяжёлых диалогов.
   const [contentVisible, setContentVisible] = useState(false);
 
-  // Актуальное `canClose` для runtime-проверки в контроллере (KTD8/R3): обновляется синхронно
-  // на каждом рендере — между применением нового конфига к инстансу и событием `hidden` есть окно,
-  // и обработчику нужно читать самое актуальное значение.
-  controller.setCanClose(canClose);
-
-  // Конфиг выводится из `canClose` (R3/KTD17); зависимости эффектов — примитивы, не объект конфига (KTD17).
+  // Конфиг выводится из `canClose` (R3/KTD17); контроллеру флаг не передаётся — он хранит только
+  // вычисленные значения и читает отменяемость из действующего конфига (ревью 2026-12-13, замечание 13).
+  // Зависимости эффектов — примитивы, не объект конфига (KTD17).
   const backdrop = canClose ? true : 'static';
   const keyboard = canClose;
   const focus = true; // поведение фокуса от `canClose` не зависит — сохраняется дефолт Bootstrap.
@@ -80,19 +115,16 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
   // Обработчики контроллера обновляются на каждом рендере свежими замыканиями (latest-ref, KTD5):
   // подписки живут внутри контроллера и не пересоздаются. Присваивание простого объекта во время
   // рендера безопасно: это не React state, а DOM-события способны сработать только между рендерами.
+  // Обёртки — только там, где есть React-логика (ревью 2026-12-13, замечание 12): пропы-прокси
+  // `onShown`/`onHide` передаются в `setHandlers()` напрямую, внутренние обработчики контроллера
+  // вызывают коллбэки через `?.`. Содержимое держится до `hidden` — анимация закрытия не ломается
+  // (KTD7), поэтому в `onHide` React-логи нет.
   const handleShow = (event: CustomEvent): void => {
     onShow?.(event);
     if (!event.defaultPrevented) {
       lastFocusedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setContentVisible(true); // содержимое монтируется на `show`, до окончания анимации
     }
-  };
-  const handleShown = (event: CustomEvent): void => {
-    onShown?.(event);
-  };
-  const handleHide = (event: ModalHideEvent): void => {
-    onHide?.(event);
-    // Содержимое держится до `hidden` — анимация закрытия не ломается (KTD7).
   };
   const handleHidden = (event: CustomEvent): void => {
     onHidden?.(event);
@@ -107,10 +139,13 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
       target.focus();
     }
   };
-  controller.setHandlers({ onShow: handleShow, onShown: handleShown, onHide: handleHide, onHidden: handleHidden });
+  controller.setHandlers({ onShow: handleShow, onShown, onHide, onHidden: handleHidden });
 
-  // Эффект A — подключение экземпляра Bootstrap и конфига (KTD17/KTD18): при смене `canClose` во
-  // время показа `attach` работает как согласование — новый конфиг запоминается и вводится после `hidden`.
+  // Эффект A — подключение экземпляра Bootstrap и конфига (KTD17/KTD18). Cleanup намеренно нет
+  // (ревью 2026-12-13, замечание 14): `attach()` идемпотентен и работает как согласование — при
+  // том же конфиге ничего не делает; при смене `canClose` во время показа новый конфиг запоминается
+  // (`pendingConfig`) и вводится после `hidden`, уничтожив старый инстанс только в этот момент
+  // (KTD18). Единственное полное отключение контроллера — cleanup эффекта B.
   useEffect(() => {
     const element = elementRef.current;
     if (!element) {
@@ -121,7 +156,7 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
 
   // Эффект B — регистрация в реестре; cleanup отсоединяет контроллер и разрегистрирует запись
   // (KTD10/KTD18/KTD24): снимает listeners, уничтожает экземпляр без мягкой анимации, восстанавливает
-  // стили body, завершает ожидающие промисы.
+  // стили body, завершает ожидающие промисы. Это единственное место `detach()` (ревью 2026-12-13, замечание 14).
   useEffect(() => {
     const unregister = register(id, controller);
     return () => {
