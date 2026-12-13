@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import classNames from 'classnames';
 import { ModalController } from './controller';
 import type { ModalHideEvent } from './controller';
@@ -40,6 +40,21 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
   const elementRef = useRef<HTMLDivElement | null>(null);
   // Один id на экземпляр компонента: ставится и на `.modal-title`, и в `aria-labelledby` корня (R18/KTD15).
   const titleId = useId();
+
+  // Данные в диалог идут параметром вызова через React state (KTD2/R9): содержимое получает их
+  // из контекста; коммит ждётся синхронно до показа, иначе первый кадр отрисуется со старыми данными.
+  const [data, setData] = useState<unknown>(undefined);
+
+  // Запрос коммита данных контроллером перед показом: flushSync гарантирует, что к моменту вызова
+  // Bootstrap.show() React уже зафиксировал состояние. Вызовы `show`/`prompt` приходят из обработчиков
+  // событий и async-кода, вне рендера, поэтому синхронный коммит здесь безопасен.
+  useEffect(() => {
+    const requestCommit = (nextData?: unknown): void => {
+      flushSync(() => setData(nextData));
+    };
+    controller.setCommitRequester(requestCommit);
+    return () => controller.setCommitRequester(null); // размонтирование: запросчик больше не нужен (KTD12)
+  }, [controller]);
 
   // Ленивое монтирование содержимого между `show` и `hidden` (KTD7, недостаток 6): размонтирование
   // на `hidden`, а не на `hide`, — иначе пропадёт анимация закрытия; побочно даёт естественный сброс
@@ -101,7 +116,7 @@ const ModalRoot = ({ id, className, canClose = true, onShow, onShown, onHide, on
 
   // Значение контекста для секций и содержимого; проходит через портал, поэтому дети получают его
   // с первого кадра, не дожидаясь эффектов (KTD19).
-  const contextValue = useMemo(() => ({ id, titleId, canClose }), [id, titleId, canClose]);
+  const contextValue = useMemo(() => ({ id, titleId, canClose, data }), [id, titleId, canClose, data]);
 
   // Корневой элемент статичен (KTD6, недостаток 4): React не перезаписывает `class`/`style`/`aria-*`,
   // которые правит Bootstrap. Портал в `document.body` снимает зависимость от предков с
