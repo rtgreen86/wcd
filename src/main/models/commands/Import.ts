@@ -1,5 +1,6 @@
 import { Command } from '@shared/infrastructure';
-import FileSystem from '../../services/FileSystem';
+import { buildExportPath } from '../../services/system/helpers';
+import * as TextFileService from '../../services/system/TextFileService';
 import Model from '../Model';
 import DataStorage from '../../services/DataStorage';
 
@@ -14,8 +15,8 @@ export default class Import implements Command<Promise<void>> {
     if (!this.model || !this.model.fsKey) {
       throw new Error('Import Error: There is no encryption key in the model.');
     }
-    const importPath = FileSystem.buildExportPath('Calendar.json');
-    const data = await FileSystem.getTextFile(importPath);
+    const importPath = buildExportPath('Calendar.json');
+    const data = await TextFileService.getTextFile(importPath);
     this.model.data = data;
     await new DataStorage(this.model.fsKey).put(data); // TODO: add debaunce
   }

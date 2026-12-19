@@ -1,7 +1,9 @@
 import Export from './Export';
-import FileSystem from '@main/services/FileSystem';
+import * as helpers from '@main/services/system/helpers';
+import * as TextFileService from '@main/services/system/TextFileService';
 
-jest.mock('../../services/FileSystem')
+jest.mock('../../services/system/helpers');
+jest.mock('../../services/system/TextFileService');
 
 describe('Exprt', () => {
   beforeAll(() => {
@@ -27,13 +29,13 @@ describe('Exprt', () => {
   });
 
   it('should save file', async () => {
-    jest.mocked(FileSystem.buildExportPath).mockReturnValue('path/to/file.json');
+    jest.mocked(helpers.buildExportPath).mockReturnValue('path/to/file.json');
     const command = new Export({
       data: 'data',
       fsKey: 'fs-key',
       sessionTokens: new Set()
     });
     await command.execute();
-    expect(FileSystem.putTextFile).toHaveBeenCalledWith('path/to/file.json', 'data');
+    expect(TextFileService.putTextFile).toHaveBeenCalledWith('path/to/file.json', 'data');
   });
 });

@@ -6,7 +6,7 @@ import type {
   IpcResponseFor,
 } from '@shared/types/ipc';
 import { Handler } from './Handler';
-import FileSystem from '../services/FileSystem';
+import * as AppDataService from '../services/system/AppDataService';
 
 export class DataHandler extends Handler<IpcRequest, IpcResponse> {
   private readonly model;
@@ -52,7 +52,7 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
     const filename = `${storageKey}.enc`;
 
     try {
-      const content = await FileSystem.getAppDataEncryptedFile(filename, fsKey);
+      const content = await AppDataService.getAppDataEncryptedFile(filename, fsKey);
       return {
         type: 'data:get',
         status: 'success',
@@ -99,7 +99,7 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
     const filename = `${storageKey}.enc`;
 
     try {
-      await FileSystem.putAppDataEncryptedFile(filename, fsKey, content);
+      await AppDataService.putAppDataEncryptedFile(filename, fsKey, content);
       return {
         type: 'data:put',
         status: 'success',
@@ -139,7 +139,7 @@ export class DataHandler extends Handler<IpcRequest, IpcResponse> {
     const filename = `${storageKey}.enc`;
 
     try {
-      await FileSystem.putAppDataEncryptedFile(filename, fsKey, '');
+      await AppDataService.putAppDataEncryptedFile(filename, fsKey, '');
       return {
         type: 'data:wipe',
         status: 'success',

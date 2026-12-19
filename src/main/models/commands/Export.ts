@@ -1,5 +1,6 @@
 import { Command } from '@shared/infrastructure';
-import FileSystem from '@main/services/FileSystem';
+import { buildExportPath } from '@main/services/system/helpers';
+import * as TextFileService from '@main/services/system/TextFileService';
 import Model from '../Model';
 
 export default class Export implements Command<Promise<void>> {
@@ -16,7 +17,7 @@ export default class Export implements Command<Promise<void>> {
     if (!this.model || !this.model.data) {
       throw new Error('Export Error: The model does not contain data.')
     }
-    const exportPath = FileSystem.buildExportPath('Calendar.json');
-    FileSystem.putTextFile(exportPath, this.model.data);
+    const exportPath = buildExportPath('Calendar.json');
+    TextFileService.putTextFile(exportPath, this.model.data);
   }
 }

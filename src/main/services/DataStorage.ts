@@ -1,4 +1,4 @@
-import FileSystem from './FileSystem';
+import * as AppDataService from './system/AppDataService';
 import * as CONST from '@main/CONST';
 
 export default class DataStorage {
@@ -9,12 +9,12 @@ export default class DataStorage {
   }
 
   async put(content: string) {
-    await FileSystem.putAppDataEncryptedFile(CONST.DATA_ENCRYPTED_FILENAME, this.hexKey, content);
+    await AppDataService.putAppDataEncryptedFile(CONST.DATA_ENCRYPTED_FILENAME, this.hexKey, content);
   }
 
   async get() {
     try {
-      return await FileSystem.getAppDataEncryptedFile(CONST.DATA_ENCRYPTED_FILENAME, this.hexKey);
+      return await AppDataService.getAppDataEncryptedFile(CONST.DATA_ENCRYPTED_FILENAME, this.hexKey);
     } catch (error) {
       if (error.code === 'ENOENT') return '';
       throw error;
