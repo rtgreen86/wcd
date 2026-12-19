@@ -2,7 +2,7 @@
 
 Данный документ описывает взаимодействие renderer и main process. Взаимодействие происходит через объект electronAPI.
 
-Документ фиксирует **текущее состояние** (три поколения IPC-инфраструктуры, сосуществующие в коде) по результатам инвентаризации от 2026-12-13. План унификации — `doc/planes/2026-12-13-fix-preload-types-error.md`. Архитектура приложения в целом описана в `doc/structure.md`.
+Документ фиксирует **текущее состояние** (три поколения IPC-инфраструктуры, сосуществующие в коде) по результатам инвентаризации от 2026-12-13; сверено с кодом 2026-12-19. План унификации — `doc/planes/2026-12-13-fix-preload-types-error.md`. Архитектура приложения в целом описана в `doc/structure.md`.
 
 ## 1. Общая схема
 
@@ -16,9 +16,11 @@ renderer                          preload                         main
 кабинет: calendar-container ──┘        │                           ├── ipcMain.handle('ipc-request')    → handlers/subscription.ts
                                        │                           ├── ipcMain.handle('ipc-request-2')  → handlers/subscription.ts
 window.electronAPI   ◄── contextBridge.exposeInMainWorld ──┤       ├── ipcMain.handle('ipc-dispatch')   → handlers3/subscribe.ts
-window.electronAPI2  ◄──                                        │       └── ipcMain.handle('show-about' | 'get-system-locale')
+window.electronAPI2  ◄──                                        │       └── ipcMain.handle('show-about' | 'get-system-locale') → controllers/init.ts
 window.electronAPI3  ◄──                                        │
 ```
+
+Регистрация каналов в main выполняется из `src/main/controllers/init.ts` (`init(model)`, вызывается из `main.ts` как `initControllers(model)`): он регистрирует прямые каналы `show-about`/`get-system-locale` и вызывает подписки `handlers/subscription.ts` (`subscribeHandlers`) и `handlers3/subscribe.ts` (`subscribe`).
 
 Файлы: мост — `src/preload/preload.ts` (единственный preload-скрипт); обработчики main — `src/main/handlers/` (v1, цепочка на базовом классе `Handler` + общий `Pipeline` из `@shared/infrastructure`), `src/main/handlers3/` (v3, асинхронная цепочка `Handler.chain`), общие паттерны цепочки — `src/shared/infrastructure/` (`Pipeline`/`BaseHandler`).
 
@@ -64,7 +66,7 @@ window.electronAPI3  ◄──                                        │
 
 **Main:** `handlers/subscription.ts` → `Pipeline([ExportHandler(model)])` из `handlers/`. **Реальная логика**: `handlers/ExportHandler` вызывает команды Model — `Import` / `Export` (`src/main/models/commands/`). Это единственное поколение с работающим экспортом/импортом.
 
-**Потребители:** `api.ts` → `exportData` (через `.export()`), `importData` (через `.dispatch({type:'import'})`). Компонент: `SettingsScreen`. В меню (`src/main/menu/AppMenu.tsx`) пункты Export/Import отключены (`enabled: false`), IPC из меню не вызывается.
+**Потребители:** `api.ts` → `exportData` (через `.export()`), `importData` (через `.dispatch({type:'import'})`). Компонент: `SettingsScreen`. В меню (`src/main/menu/AppMenu.ts`) пункты Export/Import отключены (`enabled: false`), IPC из меню не вызывается.
 
 ### 2.3. Поколение v3 — `window.electronAPI3`, канал `ipc-dispatch`
 
@@ -77,7 +79,7 @@ window.electronAPI3  ◄──                                        │
 | # | Обработчик | Обрабатываемые типы | Реальность |
 |---|---|---|---|
 | 1 | `AuthHandler` | `auth:sign-in`, `auth:sign-out` | **заглушки**: возвращают фиктивный `{token:'token'}` / пустой success, PIN игнорируется |
-| 2 | `InitHandler` | `data:init` | реализован: `initializeFSKey()` + `BackwardFacade.processAll()` (миграция данных), ошибки → fail с `{message}` |
+| 2 | `InitHandler` | `data:init` | реализован: `initializeFSKey()` + `BackwardFacade.processAll()` (миграция данных), ошибки → fail с `{message}` (+ поле `error` для экземпляров `Error`) |
 | 3 | `ProtectionHandler` | все остальные | проверка: в `payload.token` должно быть непустое значение, иначе fail `{message:'Unauthorized'}` |
 | 4 | `ChangePinHandler` | `auth:change-pin` | **заглушка**: всегда success, PIN не меняется |
 | 5 | `DataHandler` | `data:get`, `data:put`, `data:wipe` | реализован: шифрованные файлы `<key>.enc` в каталоге данных приложения (`FileSystem` + `model.fsKey`); `ENOENT` при get → `{content:''}`; ошибки → fail с `{message, error}` |
@@ -86,7 +88,7 @@ window.electronAPI3  ◄──                                        │
 
 Типы `auth:get-token`, `auth:dispose-token` объявлены в `IpcRequestMap`, но обработчиков нет и ответов в `IpcResponseMap` нет — фактически они не обслуживаются (до ProtectionHandler доходят только запросы с непустым `token`, а payload этих типов устроен иначе).
 
-**Прямые каналы** (`main.ts`, вне цепочек): `get-system-locale` → `app.getLocale()`; `show-about` → `app.showAboutPanel()` (опции панели заполняются через `SysInfo`).
+**Прямые каналы** (`src/main/controllers/init.ts`, вне цепочек): `get-system-locale` → `app.getLocale()`; `show-about` → `app.showAboutPanel()` (опции панели заполняются в `main.ts` через `fillAboutPanel()`/`SysInfo`).
 
 **Потребители:** `api.ts` → `init` (`data:init`), `getData` / `putData` / `wipeData`; поверх них `getMarks` / `putMarks` / `wipeMarks` (`marks.json`). Компоненты: `InitScreen`, `calendar-container`, `SettingsScreen`. Кроме того, `InitScreen.tsx` напрямую обращается к глобалу `electronAPI.getSystemLocale()` (это уже не v3-объект, а v1-экспозиция).
 
@@ -94,20 +96,20 @@ window.electronAPI3  ◄──                                        │
 
 | Канал | Регистрация | Назначение | Используется renderer'ом |
 |---|---|---|---|
-| `show-about` | `main.ts` | `app.showAboutPanel()` (предзаполнен через `SysInfo.get()`) | **нет** — метод `electronAPI.showAbout` экспонируется, но не вызывается нигде |
-| `get-system-locale` | `main.ts` | `app.getLocale()` | да — через `electronAPI.getSystemLocale()` (`InitScreen.tsx`) и дубль в `electronAPI3` (не используется) |
+| `show-about` | `controllers/init.ts` | `app.showAboutPanel()` (предзаполнен через `SysInfo.get()`) | **нет** — метод `electronAPI.showAbout` экспонируется, но не вызывается нигде |
+| `get-system-locale` | `controllers/init.ts` | `app.getLocale()` | да — через `electronAPI.getSystemLocale()` (`InitScreen.tsx`) и дубль в `electronAPI3` (не используется) |
 
 ## 4. Файлы типов и известные проблемы типизации
 
 | Файл | Что описывает | Проблемы |
 |---|---|---|
-| `src/shared/types/ipc.d.ts` | Контракт v3 (§2.3): карты запросов/ответов, `ElectronAPI`, `ElectronAPI3`, `var electronAPI`, `Window.electronAPI` | Тип `data` в `'data:export': { content: data }` **не определён нигде** (TS2304); слияние `var electronAPI` с namespace из `types/electron-api.d.ts` даёт TS2649 |
-| `src/shared/ipc-types.d.ts` | **Полный дубль** `shared/types/ipc.d.ts` | Все те же ошибки + 12×TS2300 «Duplicate identifier» при проверке d.ts-файлов |
+| `src/shared/types/ipc.d.ts` | Контракт v3 (§2.3): карты запросов/ответов, `ElectronAPI`, `ElectronAPI3`, `var electronAPI`, `Window.electronAPI` | Тип `data` в `'data:export': { content: data }` **не определён нигде** (TS2304); слияние `var electronAPI` с namespace из `types/electron-api.d.ts` даёт TS2649; TS2536 — `IpcResponseMap` не покрывает все типы запросов (`app:init`, `auth:get-token`, `auth:dispose-token`) |
+| `src/shared/ipc-types.d.ts` | **Полный дубль** `shared/types/ipc.d.ts` (различие — одна пустая строка) | Все те же ошибки; плюс межфайловое дублирование даёт TS2300 «Duplicate identifier» ×5 на файл (type-алиасы не сливаются между файлами) |
 | `src/types/electron-api.d.ts` | v1/v2: namespace `WCD` (запросы export/import), namespace `electronAPI` (`IpcRequest` с `endpoint`, `IpcPayload`, `IpcResponse`, функции `ipcRequest`, `getSystemLocale`) | Опечатка `Proimise<string>`; namespace `electronAPI` сливается с глобальным `var electronAPI`, из-за чего тип `window.electronAPI` фактически `ElectronAPI & typeof electronAPI` — только так `ipcRequest` попадает в типизацию (неявно, не задокументировано) |
 | `src/types/interface.d.ts` | v2: `ElectronAPI2`, `Window.electronAPI2` | `dispatch(request: WCD.Request)` без указания типа возврата → implicit any (TS7010); фактически метод возвращает результат `ipcRenderer.invoke` (`Promise<void>`), что в типе не отражено |
 | `src/declarations.d.ts` | `*.css`, типы Forge/Vite | Не относится к IPC — актуален как есть |
 
-Скрытые ошибки: в `tsconfig.json` указано `skipLibCheck: true`, поэтому все перечисленные ошибки d.ts не попадают в вывод `npm run typecheck`. При запуске с отключённым `skipLibCheck` проявляется ~23 ошибки. Единственный фактический вывод `tsc --noEmit` сейчас — 4×TS2552 «Cannot find name 'electronAPI3'» в `src/renderer/api.ts` (строки 63, 67, 74, 81): глобал `electronAPI3` в renderer существует только в рантайме, его нет ни в одном d.ts.
+Скрытые ошибки: в `tsconfig.json` указано `skipLibCheck: true`, поэтому все перечисленные ошибки d.ts не попадают в вывод `npm run typecheck`. Единственный фактический вывод `tsc --noEmit` сейчас — 4×TS2552 «Cannot find name 'electronAPI3'» в `src/renderer/api.ts` (строки 63, 67, 74, 81): глобал `electronAPI3` в renderer существует только в рантайме, его нет ни в одном d.ts. При запуске с отключённым `skipLibCheck` (проверено 2026-12-19) — всего 25 ошибок: те же 4×TS2552 + **20 ошибок в d.ts-файлах проекта** (по 9 в паре ipc-dubлей — TS2300 ×5, TS2304 `data` ×2, TS2536 ×1, TS2649 ×1; плюс `Proimise` в `types/electron-api.d.ts` и TS7010 в `types/interface.d.ts`) + 1 в `node_modules` (TS7016 у `@electron/osx-sign`, вне рамок задачи).
 
 Прочие несогласованности типов с рантаймом:
 
@@ -136,5 +138,5 @@ window.electronAPI3  ◄──                                        │
 
 ## 6. Связанные документы
 
-- `doc/planes/2026-12-13-fix-preload-types-error.md` — план унификации: требования R1–R7, расхождения, точки решений ДП-1…ДП-3.
+- `doc/planes/2026-12-13-fix-preload-types-error.md` — план унификации: требования R1–R7/R4a, вопросы Q1–Q11 и решения KTD1–KTD8 (все закрыты/приняты), шаги реализации U1–U7.
 - `doc/structure.md` — общая архитектура (разделы «Preload-скрипт», «IPC», описание трёх слоёв).

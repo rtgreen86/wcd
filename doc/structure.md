@@ -56,7 +56,8 @@ src/
 
 | Модуль | Назначение |
 |---|---|
-| `main.ts` | Жизненный цикл приложения: `whenReady()` → подписка на IPC → создание окна; загрузка URL в dev-режиме или файла в production |
+| `main.ts` | Жизненный цикл приложения: `whenReady()` → создание Model и вызов `initControllers(model)` → создание окна; загрузка URL в dev-режиме или файла в production |
+| `controllers/init.ts` | Точка регистрации IPC в main: прямые каналы `show-about`/`get-system-locale` + вызов подписок обработчиков (`subscribeHandlers`, `subscribe`) |
 | `SysInfo.js` | Сведения о системе для панели About |
 | `CONST.ts` | Константы main-процесса: имя шифрованного файла (`marks.json.enc`), параметры AES (алгоритм, размеры IV/ключа), лимиты попыток разблокировки PIN, имя сервиса keytar, длина токена |
 | `menu/AppMenu.ts` | Меню приложения |
@@ -70,9 +71,11 @@ src/
 
 Единственный файл: **`preload.ts`**. Через `contextBridge.exposeInMainWorld` exposes renderer'у три API разных поколений:
 
-- `window.electronAPI` → канал `ipc-request` (v1; типизирован в `src/types/electron-api.d.ts`)
-- `window.electronAPI2` → канал `ipc-request-2` (v2)
-- `window.electronAPI3` → канал `ipc-dispatch` (v3, типизированный; типы в `src/shared/types/ipc.d.ts`)
+- `window.electronAPI` → каналы `ipc-request` (v1: `ipcRequest`), дубли v3 `dispatch`/`getSystemLocale`, `show-about`; типизирован в `src/types/electron-api.d.ts` и `src/shared/types/ipc.d.ts`
+- `window.electronAPI2` → канал `ipc-request-2` (v2: `export`/`dispatch`); типы в `src/types/interface.d.ts`
+- `window.electronAPI3` → каналы `ipc-dispatch`, `get-system-locale` (v3, типизированный; типы в `src/shared/types/ipc.d.ts`)
+
+Детальная инвентаризация IPC — обработчики main, потребители в renderer, известные проблемы типизации: **`doc/infrastructure/electron-api.md`**. План унификации поколений — `doc/planes/2026-12-13-fix-preload-types-error.md`.
 
 ### `src/renderer/` — React UI
 
@@ -131,7 +134,8 @@ Ambient-типы, подключённые через tsconfig во весь п�
 
 - **`electron-api.d.ts`** — типизация legacy API v1/v2: namespaces `electronAPI` (`IpcRequest` с полем `endpoint`, `IpcPayload`, `IpcResponse`) и `WCD` (`Request = ExportRequest | ImportRequest`).
 - **`interface.d.ts`** — интерфейс `ElectronAPI2` + глобальное объявление на `Window`.
-- **`declarations.d.ts`** — прочие объявления.
+
+Прочие ambient-объявления лежат в корне `src/`: **`src/declarations.d.ts`** — ссылки на типы Forge/Vite и модуль `*.css` (к IPC не относятся).
 
 ## Связь модулей и поток данных
 
