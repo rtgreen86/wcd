@@ -1,3 +1,8 @@
+import type {
+  IpcRequest,
+  IpcResponse,
+  IpcResponseFor,
+} from '@shared/types/ipc';
 import { Handler } from './Handler';
 
 export class ChangePinHandler extends Handler<IpcRequest, IpcResponse> {

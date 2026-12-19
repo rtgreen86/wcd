@@ -38,7 +38,7 @@ wcd/
 
 ## Структура `src/`
 
-Проект следует классической для Electron архитектуре **три слоя процессов**: `main` (главный процесс), `preload` (безопасный мост), `renderer` (UI в Chromium-окне). Плюс два каталога, не привязанных к одному слою: `shared` (общий код) и `types` (глобальные объявления типов).
+Проект следует классической для Electron архитектуре **три слоя процессов**: `main` (главный процесс), `preload` (безопасный мост), `renderer` (UI в Chromium-окне). Плюс каталог, не привязанный к одному слою: `shared` (общий код, включая единый модуль IPC-типов). Глобальные объявления типов более не ambient: они собраны в модулях `src/shared/types/ipc.ts` и `src/preload/electron-api.d.ts`.
 
 ```
 src/
@@ -46,8 +46,7 @@ src/
 ├── preload/         # Preload-скрипт — мост между main и renderer
 ├── renderer/        # React-приложение (UI)
 ├── shared/          # Общий код, используемый несколькими слоями
-├── lib/             # Чистые утилиты без зависимостей от Electron/React
-└── types/           # Глобальные TypeScript-декларации (.d.ts)
+└── lib/             # Чистые утилиты без зависимостей от Electron/React
 ```
 
 ### `src/main/` — главный процесс
@@ -69,13 +68,12 @@ src/
 
 ### `src/preload/` — мост процессов
 
-Единственный файл: **`preload.ts`**. Через `contextBridge.exposeInMainWorld` exposes renderer'у три API разных поколений:
+Файлы: **`preload.ts`** (мост) и **`electron-api.d.ts`** (расширение `Window`: `electronAPI` + @deprecated `electronAPI2`). Через `contextBridge.exposeInMainWorld` renderer'у экспонируется **единый типизированный API** — унификация поколений выполнена 2026-12-19 (план `doc/planes/2026-12-13-fix-preload-types-error.md`, U3/U5):
 
-- `window.electronAPI` → каналы `ipc-request` (v1: `ipcRequest`), дубли v3 `dispatch`/`getSystemLocale`, `show-about`; типизирован в `src/types/electron-api.d.ts` и `src/shared/types/ipc.d.ts`
-- `window.electronAPI2` → канал `ipc-request-2` (v2: `export`/`dispatch`); типы в `src/types/interface.d.ts`
-- `window.electronAPI3` → каналы `ipc-dispatch`, `get-system-locale` (v3, типизированный; типы в `src/shared/types/ipc.d.ts`)
+- `window.electronAPI` — единый объект: `dispatch` (контракт v3, канал `ipc-dispatch`), `getSystemLocale` (`get-system-locale`), `exportData`/`importData` (v2, канал `ipc-request-2`), `ipcRequest` (v1, канал `ipc-request`), `showAbout` (`show-about`, @deprecated — не используется). Типы — явные сигнатуры из контракта `src/shared/types/ipc.ts` (`import type`; алиасы в `vite.preload.config.mts` нет — type-only импорты стираются при сборке); производный тип поверхности — `export type ElectronAPI = typeof electronAPI`.
+- `window.electronAPI2` — **@deprecated шим**, делегирующий `exportData()`/`importData()`; сохраняется до миграции renderer на единый API (план `doc/planes/2026-12-16-renderer-services-layer.md`).
 
-Детальная инвентаризация IPC — обработчики main, потребители в renderer, известные проблемы типизации: **`doc/infrastructure/electron-api.md`**. План унификации поколений — `doc/planes/2026-12-13-fix-preload-types-error.md`.
+Экспозиция `electronAPI3` удалена — её места обращений в `api.ts` мигрированы на единый API. Детальное описание IPC — каналы, обработчики main, потребители в renderer, очередь удаления: **`doc/infrastructure/electron-api.md`**.
 
 ### `src/renderer/` — React UI
 
@@ -92,7 +90,7 @@ src/
 
 Подкаталоги и модули:
 
-- **`api.ts`** — тонкий слой-фасад над `window.electronAPI*`: функции `checkPinExists`, `getToken`, `setPin`, `removePin`, `signOut`, `exportData`, `importData` (через v1/v2) и `init`, `getData`, `putData`, `wipeData`, `getMarks`, `putMarks`, `wipeMarks` (через v3).
+- **`api.ts`** — тонкий транспортный фасад над единым `window.electronAPI`: функции `checkPinExists`, `getToken`, `setPin`, `removePin`, `signOut` (v1-метод `ipcRequest`), `init`, `getData`, `putData`, `wipeData`, `getMarks`, `putMarks`, `wipeMarks` (метод `dispatch`, контракт v3); `exportData`/`importData` временно идут через deprecated-шим `window.electronAPI2` (миграция — план services).
 - **`actions/`** — определения экшенов: `action.ts` (типы), `action-creators.ts` (фабрики), `index.ts`. Экшены вида `year/increment`, `marks/toggle`, `marks/loaded`.
 - **`reducers/reducer.ts`** — чистый reducer, использующий операции над множествами из `src/lib/set-op` (`union`, `diff`, `symDiff`).
 - **`state/state.ts`** — форма состояния: `year`, `marks: {[date]: string[]}`, `isLoading`, `isDirty`.
@@ -122,18 +120,15 @@ src/
 | `infrastructure/Pipeline.ts` | Реализация паттерна «Цепочка ответственности» (`BaseHandler`, `Pipeline`) — используется обработчиками main-процесса (например, `handlers/subscription.ts` строит `Pipeline` с `ExportHandler`) |
 | `infrastructure/index.ts` | Точка реэкспорта |
 | `const.ts` | Общие константы: `PIN_LENGTH = 4` |
-| `types/ipc.d.ts` | **Контракт IPC v3**: глобальные типы `IpcRequest`/`IpcResponse` для каналов `auth:*` и `data:*`, а также интерфейс `ElectronAPI3`. Используется одновременно main-процессом (`handlers3`) и renderer'ом (`api.ts`) |
+| `types/ipc.ts` | **Единый источник IPC-типов** (модуль, не ambient): контракт v3 (`IpcRequestMap`/`IpcResponseMap`, производные `IpcRequest`/`IpcResponse`/`IpcRequestFor<T>`/`IpcResponseFor<T>`, fail-формат `IpcFailPayload {message}`), задел событий main→renderer (`MainToRendererEvents`), legacy-типы (namespace `WCD`, `ElectronAPI2`, `V1IpcPayload`/`V1IpcRequest`/`V1IpcResponse`). Потребляется явными импортами `@shared/types/ipc` всеми тремя процессами |
 
 ### `src/lib/` — чистые утилиты
 
 - **`set-op/`** — операторы над множествами (`union`, `diff`, `symDiff`), покрытые тестами (`set-ops.spec.ts`). Используется reducer'ом в `renderer/reducers`. Не зависит от Electron и React.
 
-### `src/types/` — глобальные объявления типов
+### Глобальные объявления типов
 
-Ambient-типы, подключённые через tsconfig во весь проект:
-
-- **`electron-api.d.ts`** — типизация legacy API v1/v2: namespaces `electronAPI` (`IpcRequest` с полем `endpoint`, `IpcPayload`, `IpcResponse`) и `WCD` (`Request = ExportRequest | ImportRequest`).
-- **`interface.d.ts`** — интерфейс `ElectronAPI2` + глобальное объявление на `Window`.
+IPC-типы больше не ambient: единый источник — модуль **`src/shared/types/ipc.ts`** (явные импорты, см. таблицу выше); расширение `Window` для единого API — **`src/preload/electron-api.d.ts`** (`electronAPI: import('./preload').ElectronAPI` + @deprecated `electronAPI2`). Старые ambient-файлы (`src/shared/types/ipc.d.ts`, дубль `src/shared/ipc-types.d.ts`, `src/types/electron-api.d.ts`, `src/types/interface.d.ts`) удалены при унификации поколений (2026-12-19).
 
 Прочие ambient-объявления лежат в корне `src/`: **`src/declarations.d.ts`** — ссылки на типы Forge/Vite и модуль `*.css` (к IPC не относятся).
 

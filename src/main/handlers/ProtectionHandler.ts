@@ -1,12 +1,14 @@
 import PinGuard from '@main/services/PinGuard';
-import {generateToken} from '@main/services/tokens';
-import {getKey} from '@main/services/fileSystemKey';
+import { generateToken } from '@main/services/tokens';
+import { getKey } from '@main/services/fileSystemKey';
 import Model from '@main/models/Model';
 import IpcHandler from './IpcHandler';
-import AppMenu from '@main/menu/AppMenu'; '../menu/AppMenu';
+import type { V1IpcRequest, V1IpcResponse } from '@shared/types/ipc';
+import AppMenu from '@main/menu/AppMenu';
+('../menu/AppMenu');
 
-type Request = electronAPI.IpcRequest;
-type Response = electronAPI.IpcResponse;
+type Request = V1IpcRequest;
+type Response = V1IpcResponse;
 
 export default class ProtectionHandler extends IpcHandler {
   private readonly model: Model;
@@ -46,10 +48,11 @@ export default class ProtectionHandler extends IpcHandler {
     const pin = request.payload?.strings?.pin || null;
     const isPinCorrect = await PinGuard.getInstance().verify(pin);
 
-    if (!isPinCorrect) return {
-      success: false,
-      message: 'Incorrect PIN.',
-    };
+    if (!isPinCorrect)
+      return {
+        success: false,
+        message: 'Incorrect PIN.',
+      };
 
     this.loadFsKey();
     const token = await this.generateToken();
@@ -57,8 +60,8 @@ export default class ProtectionHandler extends IpcHandler {
     return {
       success: true,
       payload: {
-        strings: { token }
-      }
+        strings: { token },
+      },
     };
   }
 

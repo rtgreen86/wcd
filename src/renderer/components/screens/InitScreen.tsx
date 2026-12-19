@@ -1,7 +1,7 @@
 import './InitScreen.css';
 
 import { useState } from 'react';
-import { Navigate } from "react-router-dom";
+import { Navigate } from 'react-router-dom';
 import { init } from '../../api';
 import i18n from '@shared/translations';
 import { Spinner } from '@renderer/components/Spinner';
@@ -13,8 +13,10 @@ export default function InitScreen() {
   const [isSuccess, setSuccess] = useState(false);
 
   const handleError = (error: unknown) => {
-    if (error instanceof Error) setMessage(`Initialization failed. ${error.message}`);
-    else if (typeof error === 'string') setMessage(`Initialization failed. ${error}`);
+    if (error instanceof Error)
+      setMessage(`Initialization failed. ${error.message}`);
+    else if (typeof error === 'string')
+      setMessage(`Initialization failed. ${error}`);
     else setMessage('Initialization failed.');
   };
 
@@ -24,7 +26,7 @@ export default function InitScreen() {
   };
 
   const initAsync = async () => {
-    const systemLocale = await electronAPI.getSystemLocale();
+    const systemLocale = await window.electronAPI.getSystemLocale();
     i18n.changeLanguage(systemLocale);
     setMessage(i18n.t('Initializing the application...'));
 
@@ -40,7 +42,9 @@ export default function InitScreen() {
     handleSuccess();
   };
 
-  useState(() => { initAsync(); });
+  useState(() => {
+    initAsync();
+  });
 
   if (isSuccess) {
     return <Navigate to="/app" replace />;
@@ -48,7 +52,7 @@ export default function InitScreen() {
 
   return (
     <main id="init-screen">
-      <Spinner stop={!initialized}/>
+      <Spinner stop={!initialized} />
       <div className="message">{message}</div>
     </main>
   );

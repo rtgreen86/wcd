@@ -1,6 +1,6 @@
 export async function checkPinExists() {
   const response = await window.electronAPI.ipcRequest({
-    endpoint: 'get:check-has-pin'
+    endpoint: 'get:check-has-pin',
   });
 
   if (!response.success) {
@@ -14,27 +14,25 @@ export async function getToken(pin: string | null) {
   const response = await window.electronAPI.ipcRequest({
     endpoint: 'get:token',
     payload: {
-      strings: { pin }
-    }
+      strings: { pin },
+    },
   });
 
-  return response.success
-    ? response.payload?.strings?.token || null
-    : null;
+  return response.success ? response.payload?.strings?.token || null : null;
 }
 
 export async function signOut() {
   await window.electronAPI.ipcRequest({
-    endpoint: 'put:reset-tokens'
+    endpoint: 'put:reset-tokens',
   });
-};
+}
 
 export async function setPin(pin: string | null, newPin: string | null) {
   const response = await window.electronAPI.ipcRequest({
     endpoint: 'put:pin',
     payload: {
-      strings: { pin, newPin }
-    }
+      strings: { pin, newPin },
+    },
   });
   return response.success;
 }
@@ -43,8 +41,8 @@ export async function removePin(pin: string | null) {
   const response = await window.electronAPI.ipcRequest({
     endpoint: 'put:remove-pin',
     payload: {
-      strings: { pin }
-    }
+      strings: { pin },
+    },
   });
   return response.success;
 }
@@ -54,33 +52,34 @@ export async function exportData() {
 }
 
 export async function importData() {
-  window.electronAPI2.dispatch({ type: "import" });
+  window.electronAPI2.dispatch({ type: 'import' });
 }
 
-
-
 export function init() {
-  return electronAPI3.dispatch({ type: 'data:init', payload: { token: 'token' } });
-};
+  return window.electronAPI.dispatch({
+    type: 'data:init',
+    payload: { token: 'token' },
+  });
+}
 
 export function getData(token: string, key: string) {
-  return electronAPI3.dispatch({
+  return window.electronAPI.dispatch({
     type: 'data:get',
-    payload: { token, key }
+    payload: { token, key },
   });
 }
 
 export function putData(token: string, key: string, content: string) {
-  return electronAPI3.dispatch({
+  return window.electronAPI.dispatch({
     type: 'data:put',
-    payload: { token, key, content }
+    payload: { token, key, content },
   });
 }
 
 export function wipeData(token: string, key: string) {
-  return electronAPI3.dispatch({
+  return window.electronAPI.dispatch({
     type: 'data:wipe',
-    payload: { token, key }
+    payload: { token, key },
   });
 }
 
@@ -88,7 +87,7 @@ export async function getMarks(token: string): Promise<string[]> {
   const response = await getData(token, 'marks.json');
 
   if (response.status === 'fail') {
-    throw new Error(response.payload.message, { cause: response.payload.error });
+    throw new Error(response.payload.message);
   }
 
   const { content } = response.payload;
@@ -108,13 +107,13 @@ export async function putMarks(token: string, marks: string[]): Promise<void> {
   const content = JSON.stringify(marks);
   const response = await putData(token, 'marks.json', content);
   if (response.status === 'fail') {
-    throw new Error(response.payload.message, { cause: response.payload.error });
+    throw new Error(response.payload.message);
   }
 }
 
 export async function wipeMarks(token: string): Promise<void> {
   const response = await wipeData(token, 'marks.json');
   if (response.status === 'fail') {
-    throw new Error(response.payload.message, { cause: response.payload.error });
+    throw new Error(response.payload.message);
   }
 }

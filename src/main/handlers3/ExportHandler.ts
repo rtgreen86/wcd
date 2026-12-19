@@ -1,8 +1,13 @@
+import type {
+  IpcRequest,
+  IpcResponse,
+  IpcResponseFor,
+} from '@shared/types/ipc';
 import { Handler } from './Handler';
 
 export class ExportHandler extends Handler<IpcRequest, IpcResponse> {
   handle(request: IpcRequest): Promise<void | IpcResponse> {
-    switch(request.type) {
+    switch (request.type) {
       case 'data:export':
         return this.export();
       case 'data:import':

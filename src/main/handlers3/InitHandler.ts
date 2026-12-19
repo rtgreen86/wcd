@@ -1,4 +1,9 @@
 import Model from '../models/Model';
+import type {
+  IpcRequest,
+  IpcResponse,
+  IpcResponseFor,
+} from '@shared/types/ipc';
 import { Handler } from './Handler';
 import { initializeFSKey } from '../services/fileSystemKey';
 import { BackwardFacade } from '../services/backward-converters';
@@ -19,28 +24,24 @@ export class InitHandler extends Handler<IpcRequest, IpcResponse> {
     try {
       await BackwardFacade.processAll();
     } catch (error) {
-      if (typeof error === 'string') return {
-        type: request.type,
-        status: 'fail',
-        payload: { message: error }
-      } as IpcResponse;
+      if (typeof error === 'string')
+        return {
+          type: request.type,
+          status: 'fail',
+          payload: { message: error },
+        } as IpcResponse;
 
-      if (error instanceof Error) return {
-        type: request.type,
-        status: 'fail',
-        payload: {
-          message: error.message,
-          error,
-        },
-      } as IpcResponse;
+      if (error instanceof Error)
+        return {
+          type: request.type,
+          status: 'fail',
+          payload: { message: error.message },
+        } as IpcResponse;
 
       return {
         type: request.type,
         status: 'fail',
-        payload: {
-          message: String(error),
-          error: new Error(String(error))
-        }
+        payload: { message: String(error) },
       } as IpcResponse;
     }
 

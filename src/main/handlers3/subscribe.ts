@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import type { IpcRequest } from '@shared/types/ipc';
 import Model from '../models/Model';
 import { AuthHandler } from './AuthHandler';
 import { ChangePinHandler } from './ChangePinHandler';

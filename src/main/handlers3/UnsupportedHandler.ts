@@ -1,3 +1,4 @@
+import type { IpcRequest, IpcResponse } from '@shared/types/ipc';
 import { Handler } from './Handler';
 
 export class UnsupportedHandler extends Handler<IpcRequest, IpcResponse> {
