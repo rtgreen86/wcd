@@ -2,18 +2,13 @@ import BackPanel from '../back-panel';
 import packageInfo from '../../../../package.json';
 import { PinCodePanel } from '../panels';
 import { wipeMarks } from '../../api';
-import { exportData, importData } from '@renderer/services/data-service';
+import ExportContainer from '../../features/export/ExportContainer';
+import ImportContainer from '../../features/import/ImportContainer';
+import { Button } from '../../components/Button';
+import { useTranslation } from 'react-i18next';
 
 export default function SettingsScreen() {
-  const handleExport = async () => {
-    const result = await exportData({ token: 'token', data: '{}' });
-    console.log('Export returns', result);
-  };
-
-  const handleImport = async () => {
-    const result = await importData();
-    console.log('Imports resturns ', result);
-  };
+  const { t } = useTranslation();
 
   const handleWipe = () => {
     wipeMarks('token');
@@ -38,10 +33,13 @@ export default function SettingsScreen() {
         </section>
 
         <section>
-          {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
-          <button onClick={handleExport} >Export</button>
-          {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
-          <button onClick={handleImport} >Import</button>
+          <h2>{t("Import and Export")}</h2>
+          <ImportContainer>
+            {({ execImport, canImport }) => <Button className="btn-light" onClick={execImport} disabled={!canImport}>{t("Import")}</Button>}
+          </ImportContainer>&nbsp;
+          <ExportContainer>
+            {({execExport, canExport}) => <Button className="btn-light" onClick={execExport} disabled={!canExport}>{t('Export')}</Button>}
+          </ExportContainer>&nbsp;
           {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
           <button onClick={handleWipe} disabled>Wipe</button>
         </section>

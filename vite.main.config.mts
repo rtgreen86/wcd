@@ -22,6 +22,7 @@ export default defineConfig({
   resolve: {
     extensions: ['.js', '.ts', '.jsx', '.tsx', '.css', '.json'],
     alias: {
+      '@public': path.join(import.meta.dirname, 'public'),
       '@shared': path.join(import.meta.dirname, 'src', 'shared'),
       '@main': path.join(import.meta.dirname, 'src', 'main'),
     },

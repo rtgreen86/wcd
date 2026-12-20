@@ -12,6 +12,7 @@
     "sourceMap": true,
     "resolveJsonModule": true,
     "paths": {
+      "@public/*": ["./public/*"],
       "@shared/*": ["./src/shared/*"],
       "@main/*": ["./src/main/*"],
       "@api/*": ["./src/renderer/api/*"],

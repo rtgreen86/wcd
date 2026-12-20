@@ -7,10 +7,11 @@ export default defineConfig({
   resolve: {
     extensions: ['.js', '.ts', '.jsx', '.tsx', '.css'],
     alias: {
+      '@public': path.join(import.meta.dirname, 'public'),
       '@shared': path.join(import.meta.dirname, 'src', 'shared'),
+      '@renderer': path.join(import.meta.dirname, 'src', 'renderer'),
       '@api': path.join(import.meta.dirname, 'src', 'renderer', 'api'),
       '@components': path.join(import.meta.dirname, 'src', 'renderer', 'components'),
-      '@renderer': path.join(import.meta.dirname, 'src', 'renderer'),
     },
   },
 
