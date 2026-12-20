@@ -1,15 +1,18 @@
 import BackPanel from '../back-panel';
 import packageInfo from '../../../../package.json';
 import { PinCodePanel } from '../panels';
-import { exportData, importData, wipeMarks } from '../../api';
+import { wipeMarks } from '../../api';
+import { exportData, importData } from '@renderer/services/data-service';
 
 export default function SettingsScreen() {
-  const handleExport = () => {
-    exportData();
+  const handleExport = async () => {
+    const result = await exportData({ token: 'token', data: '{}' });
+    console.log('Export returns', result);
   };
 
-  const handleImport = () => {
-    importData();
+  const handleImport = async () => {
+    const result = await importData();
+    console.log('Imports resturns ', result);
   };
 
   const handleWipe = () => {
@@ -36,9 +39,9 @@ export default function SettingsScreen() {
 
         <section>
           {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
-          <button onClick={handleExport} disabled>Export</button>
+          <button onClick={handleExport} >Export</button>
           {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
-          <button onClick={handleImport} disabled>Import</button>
+          <button onClick={handleImport} >Import</button>
           {/* Временный плейсхолдер — перевод на компонент Button вне рамок задачи */}
           <button onClick={handleWipe} disabled>Wipe</button>
         </section>

@@ -1,14 +1,21 @@
 import type {
-  ElectronAPI2,
   IpcRequestMap,
   IpcRequestType,
   IpcResponseFor,
   V1IpcRequest,
   V1IpcResponse,
-  WCD,
+  ExportDataPayload,
+  InvokeChannels
 } from '@shared/types/ipc';
 
 const { contextBridge, ipcRenderer } = require('electron');
+
+function invoke<K extends keyof InvokeChannels>(
+  channel: K,
+  ...args: InvokeChannels[K]['args']
+): Promise<InvokeChannels[K]['result']> {
+  return ipcRenderer.invoke(channel, ...args);
+}
 
 /**
  * Единая IPC-поверхность (R2/KTD1): единственный экспонируемый объект — `window.electronAPI`.
@@ -44,13 +51,12 @@ const electronAPI = {
     return ipcRenderer.invoke('show-about');
   },
 
-  // v2 (канал `ipc-request-2`, реальная логика через Model): имена по Q7/KTD2.
-  exportData(): Promise<void> {
-    return ipcRenderer.invoke('ipc-request-2', { type: 'export' });
+  exportData(payload: ExportDataPayload) {
+    return invoke('data:export', payload);
   },
 
-  importData(): Promise<void> {
-    return ipcRenderer.invoke('ipc-request-2', { type: 'import' });
+  importData() {
+    return invoke('data:import');
   },
 
   // v1-контракт включён как есть (KTD4); миграция на типизированные запросы v3 — отдельная задача (Q2).
@@ -62,18 +68,3 @@ const electronAPI = {
 export type ElectronAPI = typeof electronAPI;
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);
-
-/**
- * @deprecated Шим старой экспозиции `electronAPI2` (Q10 правило 2, KTD2): делегирует
- * `exportData`/`importData` единого объекта. Сохранён до миграции renderer на единый API
- * (план `2026-12-16-renderer-services-layer.md`), после неё удаляется вместе с поколением v2.
- */
-const electronAPI2: ElectronAPI2 = {
-  export: () => electronAPI.exportData(),
-  dispatch: (request: WCD.Request) =>
-    request.type === 'import'
-      ? electronAPI.importData()
-      : electronAPI.exportData(),
-};
-
-contextBridge.exposeInMainWorld('electronAPI2', electronAPI2);

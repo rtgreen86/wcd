@@ -47,14 +47,6 @@ export async function removePin(pin: string | null) {
   return response.success;
 }
 
-export async function exportData() {
-  window.electronAPI2.export();
-}
-
-export async function importData() {
-  window.electronAPI2.dispatch({ type: 'import' });
-}
-
 export function init() {
   return window.electronAPI.dispatch({
     type: 'data:init',

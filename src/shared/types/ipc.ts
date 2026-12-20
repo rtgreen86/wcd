@@ -32,9 +32,7 @@ export interface IpcRequestMap {
   'auth:change-pin': { oldPin: string | null; newPin: string | null };
   'auth:sign-in': { pin: string | null };
   'auth:sign-out': void;
-  'data:export': { token: string; content: string };
   'data:get': { token: string; key: string };
-  'data:import': { token: string };
   'data:init': { token: string };
   'data:put': { token: string; key: string; content: string };
   'data:wipe': { token: string; key: string };
@@ -50,9 +48,7 @@ export interface IpcResponseMap {
   'auth:change-pin': void;
   'auth:sign-in': { token: string };
   'auth:sign-out': void;
-  'data:export': void;
   'data:get': { content: string };
-  'data:import': { content: string };
   'data:init': void;
   'data:put': void;
   'data:wipe': void;
@@ -117,38 +113,6 @@ export interface MainToRendererEvents {
   // Пример будущей записи: 'evt:export-progress': { done: number, total: number };
 }
 
-// ─── Legacy v2 (канал `ipc-request-2`) — подлежит удалению вместе с поколением ─
-
-/**
- * Контракт v2. Оставлен для deprecated-шима `electronAPI2` до миграции renderer
- * (Q10 правило 2, KTD2; удаление — план `2026-12-16-renderer-services-layer.md`).
- */
-export namespace WCD {
-  export type ExportRequest = {
-    type: 'export';
-  };
-
-  export type ImportRequest = {
-    type: 'import';
-  };
-
-  export type Request = ExportRequest | ImportRequest;
-
-  export type ActionType = Request['type'];
-}
-
-/**
- * Поверхность v2-API. @deprecated — шим `electronAPI2` сохраняется до миграции renderer
- * (Q10 правило 2, KTD2); на едином объекте `electronAPI` его методы получают имена
- * `exportData()`/`importData()` (Q7). Типы возврата явные: фактически обе функции
- * возвращают результат `ipcRenderer.invoke('ipc-request-2', ...)` — `Promise<void>`
- * по контракту `handlers/ExportHandler.execute(): Promise<void>`.
- */
-export interface ElectronAPI2 {
-  export(): Promise<void>;
-  dispatch(request: WCD.Request): Promise<void>;
-}
-
 // ─── Legacy v1 (канал `ipc-request`) — подлежит удалению/миграции вместе с поколением ─
 
 /**
@@ -173,3 +137,20 @@ export type V1IpcResponse = {
   message?: string;
   payload?: V1IpcPayload;
 };
+
+export type SuccessResult = { success: true };
+
+export type FailedResult = { success: false, message: string };
+
+export type ExportDataPayload = {
+  token: string | null,
+  data: string,
+};
+
+export type ImportResult = { success: true, data: string } | FailedResult;
+
+export interface InvokeChannels {
+  'data:export': { args: [payload: ExportDataPayload]; result: SuccessResult | FailedResult };
+  'data:import': { args: [], result: ImportResult };
+}
+

@@ -4,7 +4,6 @@ import Model from '../models/Model';
 import { AuthHandler } from './AuthHandler';
 import { ChangePinHandler } from './ChangePinHandler';
 import { DataHandler } from './DataHandler';
-import { ExportHandler } from './ExportHandler';
 import { Handler } from './Handler';
 import { InitHandler } from './InitHandler';
 import { ProtectionHandler } from './ProtectionHandler';
@@ -17,7 +16,6 @@ export function subscribe(model: Model) {
     new ProtectionHandler(),
     new ChangePinHandler(),
     new DataHandler(model),
-    new ExportHandler(),
     new UnsupportedHandler(),
   ]);
 

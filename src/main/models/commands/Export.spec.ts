@@ -1,3 +1,4 @@
+// Временна оставлен: тестирует @deprecated-модуль Export. Удалить вместе с ним.
 import Export from './Export';
 import * as helpers from '@main/services/system/helpers';
 import * as TextFileService from '@main/services/system/TextFileService';
