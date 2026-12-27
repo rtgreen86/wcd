@@ -17,7 +17,10 @@
 Замечания по очерёдности и сопровождению:
 
 - сначала выполнить задачу [удаления @deprecated-команд Export/Import](./2026-12-27-remove-deprecated-export-import-commands.md) — `Export.ts`/`Import.ts` тоже импортируют модули из `system/`, но будут удалены;
-- после переименования обновить пример в `AGENTS.md` (упоминание легаси-модуля `TextFileService.ts`).
+- после переименования обновить упоминания в документации:
+  - `AGENTS.md`: убрать из раздела про именование пример легаси-модуля (`TextFileService.ts`) и поправить формулировку про источник задачи — переименование больше не «follow-up задача в плане экспорта», а отдельный план (этот файл);
+  - `doc/structure.md`: описание каталога `services/` — перечисление `TextFileService`, `EncryptedFileService`, `AppDataService`;
+  - `doc/infrastructure/electron-api.md`: ссылка на `services/system/TextFileService` в описании канала `data:export`.
 
 Проверка: `npm run typecheck && npm test`.
 
