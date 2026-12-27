@@ -138,6 +138,15 @@ export type V1IpcResponse = {
   payload?: V1IpcPayload;
 };
 
+// ─── Dedicated-каналы экспорта/импорта (план `doc/planes/2026-12-19-export.md`) ─
+
+/**
+ * Соглашение об ошибках контроллеров (controllers/*): обработчик ловит ожидаемые
+ * исключения операционного слоя и возвращает результат `{ success: false, message }`
+ * (`FailedResult`). Исключение, брошенное наружу из `ipcMain.handle`, — только ошибка
+ * программиста (например, запрос не в свою цепочку); такие ошибки уходят в renderer
+ * как rejection `ipcRenderer.invoke` и не превращаются в fail-payload.
+ */
 export type SuccessResult = { success: true };
 
 export type FailedResult = { success: false, message: string };
@@ -149,6 +158,7 @@ export type ExportDataPayload = {
 
 export type ImportResult = { success: true, data: string } | FailedResult;
 
+/** Карта dedicated IPC-каналов (вне диспетчера `ipc-dispatch`): канал → аргументы/результат. */
 export interface InvokeChannels {
   'data:export': { args: [payload: ExportDataPayload]; result: SuccessResult | FailedResult };
   'data:import': { args: [], result: ImportResult };

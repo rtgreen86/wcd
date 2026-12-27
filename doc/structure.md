@@ -56,22 +56,22 @@ src/
 | Модуль | Назначение |
 |---|---|
 | `main.ts` | Жизненный цикл приложения: `whenReady()` → создание Model и вызов `initControllers(model)` → создание окна; загрузка URL в dev-режиме или файла в production |
-| `controllers/init.ts` | Точка регистрации IPC в main: прямые каналы `show-about`/`get-system-locale` + вызов подписок обработчиков (`subscribeHandlers`, `subscribe`) |
+| `controllers/` | Слой контроллеров и точка регистрации IPC в main: `init.ts` (прямые каналы `show-about`/`get-system-locale`, dedicated-каналы `data:export`/`data:import` типизированной обёрткой `handle()` + вызов подписок обработчиков), `Handler` (асинхронная цепочка ответственности, `Handler.chain`), `ProtectionController`, `ExportController`, `ImportController` |
 | `SysInfo.js` | Сведения о системе для панели About |
 | `CONST.ts` | Константы main-процесса: имя шифрованного файла (`marks.json.enc`), параметры AES (алгоритм, размеры IV/ключа), лимиты попыток разблокировки PIN, имя сервиса keytar, длина токена |
 | `menu/AppMenu.ts` | Меню приложения |
 | `models/Model.ts` | Общее состояние main-процесса: `data`, `fsKey` (ключ расшифровки файла), `sessionTokens` (множество активных сессионных токенов). Один экземпляр создаётся в `main.ts` и передаётся всем обработчикам |
-| `models/commands/` | Команды импорта/экспорта данных (`Import.ts`, `Export.ts`) + тесты |
-| `services/` | Сервисный слой: **`FileSystem.ts`** (шифрованные чтение/запись файлов в каталоге application data), **`SecureStorage.ts`** (keytar: get/put/remove secret), **`PinGuard.ts`**, **`DataStorage.ts`** (обёртка FileSystem для основного файла данных), **`tokens.ts`**, **`fileSystemKey.ts`** (генерация/получение ключа файловой системы), **`backward-converters/`** (`BackwardFacade`, конвертер `rename-marks`) — миграция старых форматов данных |
-| `handlers/` | **IPC-обработка версии 1–2** (устаревает): `IpcHandler` — базовый абстрактный обработчик по цепочке ответственности (`Handler.CreateChain`), `CheckHasPinHandler`, `PinHandler`, `ProtectionHandler`, `ExportHandler`; точка подписки — **`subscription.ts`** |
-| `handlers3/` | **IPC-обработка версии 3** (текущая): `Handler<T,K>` — абстрактный обработчик с асинхронной цепочкой (`Handler.chain`), `AuthHandler`, `InitHandler`, `ProtectionHandler`, `ChangePinHandler`, `DataHandler`, `ExportHandler`, `UnsupportedHandler`; точка подписки — **`subscribe.ts`** |
+| `models/commands/` | Команды импорта/экспорта данных (`Import.ts`, `Export.ts`) + тесты — **`@deprecated`**, оставлены как референс логики (удаление — Follow Ups плана `doc/planes/2026-12-19-export.md`) |
+| `services/` | Сервисный слой: **`system/`** (`TextFileService` — чтение/запись файлов открытого текста, `EncryptedFileService`, `AppDataService`, `helpers`), **`workflow/`** (`export-service.ts` / `import-service.ts` — запись в файл и чтение из файла экспорта `%USERPROFILE%\Documents\wc-export.json`; путь — константа внутри сервисов, базовую директорию даёт `app.getPath('documents')`); плюс legacy-сервисы: **`FileSystem.ts`** (шифрованные чтение/запись файлов в каталоге application data), **`SecureStorage.ts`** (keytar: get/put/remove secret), **`PinGuard.ts`**, **`DataStorage.ts`** (обёртка FileSystem для основного файла данных), **`tokens.ts`**, **`fileSystemKey.ts`** (генерация/получение ключа файловой системы), **`backward-converters/`** (`BackwardFacade`, конвертер `rename-marks`) — миграция старых форматов данных |
+| `handlers/` | **IPC-обработка версии 1**: `IpcHandler` — базовый абстрактный обработчик по цепочке ответственности (`Handler.CreateChain`), `CheckHasPinHandler`, `PinHandler`, `ProtectionHandler`; точка подписки — **`subscription.ts`** (хендлеры v2 и `ExportHandler` удалены вместе с поколением v2) |
+| `handlers3/` | **IPC-обработка версии 3**: `Handler<T,K>` — абстрактный обработчик с асинхронной цепочкой (`Handler.chain`), `AuthHandler`, `InitHandler`, `ProtectionHandler`, `ChangePinHandler`, `DataHandler`, `UnsupportedHandler`; точка подписки — **`subscribe.ts`** |
 
 ### `src/preload/` — мост процессов
 
-Файлы: **`preload.ts`** (мост) и **`electron-api.d.ts`** (расширение `Window`: `electronAPI` + @deprecated `electronAPI2`). Через `contextBridge.exposeInMainWorld` renderer'у экспонируется **единый типизированный API** — унификация поколений выполнена 2026-12-19 (план `doc/planes/2026-12-13-fix-preload-types-error.md`, U3/U5):
+Файлы: **`preload.ts`** (мост) и **`electron-api.d.ts`** (расширение `Window`: `electronAPI`). Через `contextBridge.exposeInMainWorld` renderer'у экспонируется **единый типизированный API** — унификация поколений выполнена 2026-12-19 (план `doc/planes/2026-12-13-fix-preload-types-error.md`, U3/U5):
 
-- `window.electronAPI` — единый объект: `dispatch` (контракт v3, канал `ipc-dispatch`), `getSystemLocale` (`get-system-locale`), `exportData`/`importData` (v2, канал `ipc-request-2`), `ipcRequest` (v1, канал `ipc-request`), `showAbout` (`show-about`, @deprecated — не используется). Типы — явные сигнатуры из контракта `src/shared/types/ipc.ts` (`import type`; алиасы в `vite.preload.config.mts` нет — type-only импорты стираются при сборке); производный тип поверхности — `export type ElectronAPI = typeof electronAPI`.
-- `window.electronAPI2` — **@deprecated шим**, делегирующий `exportData()`/`importData()`; сохраняется до миграции renderer на единый API (план `doc/planes/2026-12-16-renderer-services-layer.md`).
+- `window.electronAPI` — единый объект: `dispatch` (контракт v3, канал `ipc-dispatch`), `getSystemLocale` (`get-system-locale`), `exportData`/`importData` (dedicated-каналы `data:export`/`data:import`, план `doc/planes/2026-12-19-export.md`), `ipcRequest` (v1, канал `ipc-request`), `showAbout` (`show-about`, @deprecated — не используется). Типы — явные сигнатуры из контракта `src/shared/types/ipc.ts` (`import type`; алиасы в `vite.preload.config.mts` нет — type-only импорты стираются при сборке); производный тип поверхности — `export type ElectronAPI = typeof electronAPI`.
+- `window.electronAPI2` — **удалён** 2026-12-20 вместе с поколением v2 (шим, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2`); импорт/экспорт переехал на dedicated-каналы.
 
 Экспозиция `electronAPI3` удалена — её места обращений в `api.ts` мигрированы на единый API. Детальное описание IPC — каналы, обработчики main, потребители в renderer, очередь удаления: **`doc/infrastructure/electron-api.md`**.
 
@@ -90,7 +90,9 @@ src/
 
 Подкаталоги и модули:
 
-- **`api.ts`** — тонкий транспортный фасад над единым `window.electronAPI`: функции `checkPinExists`, `getToken`, `setPin`, `removePin`, `signOut` (v1-метод `ipcRequest`), `init`, `getData`, `putData`, `wipeData`, `getMarks`, `putMarks`, `wipeMarks` (метод `dispatch`, контракт v3); `exportData`/`importData` временно идут через deprecated-шим `window.electronAPI2` (миграция — план services).
+- **`api.ts`** — тонкий транспортный фасад над единым `window.electronAPI`: функции `checkPinExists`, `getToken`, `setPin`, `removePin`, `signOut` (v1-метод `ipcRequest`), `init`, `getData`, `putData`, `wipeData`, `getMarks`, `putMarks`, `wipeMarks` (метод `dispatch`, контракт v3). Экспорт/импорт через `api.ts` больше не идёт: их обслуживает `services/data-service.ts`.
+- **`features/`** — контейнеры фич (начало feature-based реорганизации, см. раздел ниже): `export/ExportContainer.tsx`, `import/ImportContainer.tsx` — render-prop контейнеры, кнопки которых рисует `SettingsScreen`; работают через `services/data-service.ts` и стор (`useStore`/`useDispatch`).
+- **`services/`** — renderer-сервисы: `data-service.ts` — pass-through к `window.electronAPI` для `exportData`/`importData` (работает с уже сериализованным JSON; интерфейс сервиса с моками `ElectronDataService`/`MockDataService` — план `doc/planes/2026-12-16-renderer-services-layer.md`).
 - **`actions/`** — определения экшенов: `action.ts` (типы), `action-creators.ts` (фабрики), `index.ts`. Экшены вида `year/increment`, `marks/toggle`, `marks/loaded`.
 - **`reducers/reducer.ts`** — чистый reducer, использующий операции над множествами из `src/lib/set-op` (`union`, `diff`, `symDiff`).
 - **`state/state.ts`** — форма состояния: `year`, `marks: {[date]: string[]}`, `isLoading`, `isDirty`.
@@ -116,11 +118,10 @@ src/
 
 | Модуль | Назначение |
 |---|---|
-| `infrastructure/Command.ts` | Интерфейс команды (`execute`, опционально `undo`) |
-| `infrastructure/Pipeline.ts` | Реализация паттерна «Цепочка ответственности» (`BaseHandler`, `Pipeline`) — используется обработчиками main-процесса (например, `handlers/subscription.ts` строит `Pipeline` с `ExportHandler`) |
+| `infrastructure/Command.ts` | Интерфейс команды (`execute`, опционально `undo`) — используется `@deprecated`-командами `models/commands/`; невостребованный `Pipeline` удалён (2026-12-20) |
 | `infrastructure/index.ts` | Точка реэкспорта |
 | `const.ts` | Общие константы: `PIN_LENGTH = 4` |
-| `types/ipc.ts` | **Единый источник IPC-типов** (модуль, не ambient): контракт v3 (`IpcRequestMap`/`IpcResponseMap`, производные `IpcRequest`/`IpcResponse`/`IpcRequestFor<T>`/`IpcResponseFor<T>`, fail-формат `IpcFailPayload {message}`), задел событий main→renderer (`MainToRendererEvents`), legacy-типы (namespace `WCD`, `ElectronAPI2`, `V1IpcPayload`/`V1IpcRequest`/`V1IpcResponse`). Потребляется явными импортами `@shared/types/ipc` всеми тремя процессами |
+| `types/ipc.ts` | **Единый источник IPC-типов** (модуль, не ambient): контракт v3 (`IpcRequestMap`/`IpcResponseMap`, производные `IpcRequest`/`IpcResponse`/`IpcRequestFor<T>`/`IpcResponseFor<T>`, fail-формат `IpcFailPayload {message}`), задел событий main→renderer (`MainToRendererEvents`), dedicated-каналы экспорта/импорта (`InvokeChannels`, `ExportDataPayload`, `SuccessResult`/`FailedResult`, `ImportResult`), legacy-типы v1 (`V1IpcPayload`/`V1IpcRequest`/`V1IpcResponse`). Потребляется явными импортами `@shared/types/ipc` всеми тремя процессами |
 
 ### `src/lib/` — чистые утилиты
 
@@ -128,7 +129,7 @@ src/
 
 ### Глобальные объявления типов
 
-IPC-типы больше не ambient: единый источник — модуль **`src/shared/types/ipc.ts`** (явные импорты, см. таблицу выше); расширение `Window` для единого API — **`src/preload/electron-api.d.ts`** (`electronAPI: import('./preload').ElectronAPI` + @deprecated `electronAPI2`). Старые ambient-файлы (`src/shared/types/ipc.d.ts`, дубль `src/shared/ipc-types.d.ts`, `src/types/electron-api.d.ts`, `src/types/interface.d.ts`) удалены при унификации поколений (2026-12-19).
+IPC-типы больше не ambient: единый источник — модуль **`src/shared/types/ipc.ts`** (явные импорты, см. таблицу выше); расширение `Window` для единого API — **`src/preload/electron-api.d.ts`** (`electronAPI: import('./preload').ElectronAPI`). Старые ambient-файлы (`src/shared/types/ipc.d.ts`, дубль `src/shared/ipc-types.d.ts`, `src/types/electron-api.d.ts`, `src/types/interface.d.ts`) удалены при унификации поколений (2026-12-19).
 
 Прочие ambient-объявления лежат в корне `src/`: **`src/declarations.d.ts`** — ссылки на типы Forge/Vite и модуль `*.css` (к IPC не относятся).
 
@@ -141,29 +142,36 @@ IPC-типы больше не ambient: единый источник — мод
 │ index.tsx → App.tsx (routes, AuthProvider,      │
 │   StateProvider)                                │
 │ components/ ── uses ── hooks/ ── api.ts         │
-│                              │ window.electronAPI*│
+│ features/export|import → services/data-service  │
+│                              │ window.electronAPI │
 ├──────── Preload ─────────────┼──────────────────┤
 │ preload.ts: contextBridge.exposeInMainWorld()   │
-│   electronAPI  → ipcRenderer.invoke('ipc-request')    │
-│   electronAPI2 → ipcRenderer.invoke('ipc-request-2')  │
-│   electronAPI3 → ipcRenderer.invoke('ipc-dispatch')   │
+│   electronAPI (единый объект):                    │
+│     ipcRequest  → invoke('ipc-request')          │
+│     dispatch    → invoke('ipc-dispatch')         │
+│     exportData  → invoke('data:export')          │
+│     importData  → invoke('data:import')          │
 ├────────────── Main (Node.js) ──────────────────┤
 │ ipcMain.handle(...) ← handlers/ + handlers3/     │
 │   handlers3: цепочка Auth→Init→Protection→      │
-│     ChangePin→Data→Export→Unsupported           │
-│ services/ (FileSystem, SecureStorage/keytar,    │
-│   PinGuard, DataStorage, tokens)                │
+│     ChangePin→Data→Unsupported                   │
+│   controllers/: data:export/data:import          │
+│     (Handler.chain контроллеров)                 │
+│ services/ (system/, workflow/, FileSystem,       │
+│   SecureStorage/keytar, PinGuard, DataStorage)   │
 │ models/Model — общее состояние (fsKey, сессии)  │
 └─────────────────────────────────────────────────┘
 ```
 
-### Три поколения IPC API
+### Поколения IPC API: v1 и v3, dedicated-каналы (v2 удалено)
 
-В проекте параллельно сосуществуют **три версии** межпроцессного API — видна незавершённая миграция на v3:
+В проекте параллельно сосуществуют **две версии** межпроцессного API (миграция на v3 завершена для экспорт/импорта и ведётся постепенно в остальном):
 
-1. **v1 (`electronAPI`, канал `ipc-request`)** — запросы по строковому `endpoint` с типизированными payload-контейнерами (strings/numbers/flags/data). main: `handlers/subscription.ts` → цепочка `CheckHasPinHandler → ProtectionHandler → PinHandler` (синхронная, паттерн «Цепочка ответственности» через локальный `Handler` и общий `Pipeline`).
-2. **v2 (`electronAPI2`, канал `ipc-request-2`)** — импорто/экспорт: `{ type: 'export' | 'import' }`. main: `subscription.ts` → `Pipeline([ExportHandler])`.
-3. **v3 (`electronAPI3`, канал `ipc-dispatch`)** — типизированные запросы `{type, payload}` по контракту `src/shared/types/ipc.d.ts` (типизация `auth:*`, `data:*` и ответ `{status: 'success'|'fail', payload}`). main: `handlers3/subscribe.ts` → асинхронная цепочка обработчиков; каждый хендлер через switch по типу запроса отдаёт управление дальше или завершает цепочку ответом.
+1. **v1 (`ipcRequest`, канал `ipc-request`)** — запросы по строковому `endpoint` с типизированными payload-контейнерами (strings/numbers/flags/data). main: `handlers/subscription.ts` → цепочка `CheckHasPinHandler → ProtectionHandler → PinHandler` (синхронная, паттерн «Цепочка ответственности» через локальный `Handler`).
+2. **v3 (`dispatch`, канал `ipc-dispatch`)** — типизированные запросы `{type, payload}` по контракту `src/shared/types/ipc.ts` (типизация `auth:*`, `data:*` и ответ `{status: 'success'|'fail', payload}`). main: `handlers3/subscribe.ts` → асинхронная цепочка обработчиков; каждый хендлер через switch по типу запроса отдаёт управление дальше или завершает цепочку ответом.
+3. **Dedicated-каналы** (`exportData`/`importData`, каналы `data:export`/`data:import`) — вне диспетчера; обслуживаются слоем controllers (`src/main/controllers/`, цепочки `Handler.chain`). План экспорта/импорта: `doc/planes/2026-12-19-export.md`.
+
+Поколение **v2** (шим `electronAPI2`, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2`) **удалено** 2026-12-20 вместе с v3-заглушками export/import.
 
 ### Внутренние связи renderer'а
 
@@ -183,10 +191,9 @@ calendar-container.tsx  — «клетка» между store и api:
 
 ### Общие зависимости
 
-- **`src/shared/infrastructure`** — паттерны «Цепочка ответственности» (`Pipeline`/`Command`), используемые main-процессом. Аналогичный по смыслу базовый `Handler` определён отдельно в `main/handlers3` (асинхронная версия) и в `main/handlers` (синхронная).
-- **`src/shared/types/ipc.d.ts`** — единый источник правды для типов IPC v3: импортируется косвенно глобально (`declare global`) и main, и renderer'ом.
+- **`src/shared/infrastructure`** — интерфейс команды `Command`, используемый `@deprecated`-командами `models/commands/`. Аналогичные по смыслу базовые обработчики цепочки ответственности определены отдельно в `main/handlers3` (асинхронная версия) и в `main/handlers` (синхронная); невостребованный `Pipeline` удалён (2026-12-20).
+- **`src/shared/types/ipc.ts`** — единый источник правды для IPC-типов: модуль с явными экспортами (`import type … from '@shared/types/ipc'`) в main, preload и renderer. Ambient-файлы (`ipc.d.ts`, `src/types/*.d.ts`) удалены при унификации поколений (2026-12-19).
 - **`src/lib/set-op`** — единственная утилита общего назначения вне Electron; зависит только от чистых вычислений.
-- **`src/types/*.d.ts`** — глобальные типы legacy-API, доступны всем слоям без импортов.
 
 ### Aliases TypeScript и Vite
 
@@ -207,8 +214,8 @@ calendar-container.tsx  — «клетка» между store и api:
 
 ## Ключевые наблюдения о структуре
 
-1. **Слоистость строгая:** renderer никогда не трогает Node API — только через preload-мост (`window.electronAPI*`); main не имеет прямого доступа к UI.
-2. **Две системы IPC** (устаревшая `handlers`/`electron-api.d.ts` и актуальная `handlers3`/`shared/types/ipc.d.ts`) сосуществуют; renderer'ом (`api.ts`, `calendar-container.tsx`) вызываются обе. Миграция на v3 ведётся постепенно.
+1. **Слоистость строгая:** renderer никогда не трогает Node API — только через preload-мост (`window.electronAPI`); main не имеет прямого доступа к UI.
+2. **Две системы IPC** (устаревшая `handlers/` с v1-контрактом и актуальная `handlers3/` с v3) сосуществуют; renderer'ом (`api.ts`, `calendar-container.tsx`) вызываются обе. Dedicated-каналы export/import обслуживает слой controllers (см. `doc/infrastructure/electron-api.md`, §3.2). Миграция на v3 ведётся постепенно.
 3. **Нет классического state-менеджера:** вместо Redux — Context + reducer + action creators, с флагом `isDirty` для отложенной записи отметок на диск.
 4. **Общий код вынесен осознанно** в `src/shared/` (типы IPC и инфраструктура цепочек) и `src/lib/` (чистые утилиты), чтобы избегать дублирования между main и renderer.
 5. **Константы разнесены по слоям:** `main/CONST.ts` (шифрование, PIN, keytar), `shared/const.ts` (`PIN_LENGTH`), корневой `const.ts` (имя приложения) — единого центрального места для констант нет.
