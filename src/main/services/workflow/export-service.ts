@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { app } from 'electron';
-import { putTextFile } from '../system/TextFileService';
+import { putTextFile } from '../system/text-file-service';
 
 /**
  * Экспорт данных приложения в файл (план `doc/planes/done/2026-12-19-export.md`).
@@ -10,7 +10,7 @@ import { putTextFile } from '../system/TextFileService';
  * а не из переменной окружения. Возможность выбора пути пользователем —
  * отдельная задача (см. «Follow Ups» плана). Константа намеренно дублируется
  * в `import-service.ts` (решение Q6). Операции с файловой системой делегируются
- * системному сервису `TextFileService`.
+ * системному сервису `text-file-service.ts`.
  */
 const EXPORT_FILE_NAME = 'wc-export.json';
 

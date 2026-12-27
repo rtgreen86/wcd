@@ -2,9 +2,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as CONST from '@main/CONST';
-import { getEncryptedFile, putEncryptedFile } from './EncryptedFileService';
+import { getEncryptedFile, putEncryptedFile } from './encrypted-file-service';
 
-describe('EncryptedFileService', () => {
+describe('encrypted-file-service', () => {
   const encryptedFile = 'encrypted-file.enc';
   const hexKey = '0'.repeat(CONST.FS_ENCRYPTION_KEY_SIZE / 2);
 

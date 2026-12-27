@@ -2,21 +2,21 @@ import { jest } from '@jest/globals';
 import { app } from 'electron';
 import path, { join } from 'node:path';
 import * as CONST from '@main/CONST';
-import * as TextFileService from './TextFileService';
-import * as EncryptedFileService from './EncryptedFileService';
+import * as TextFileService from './text-file-service';
+import * as EncryptedFileService from './encrypted-file-service';
 import {
   getAppDataTextFile,
   putAppDataTextFile,
   getAppDataEncryptedFile,
   putAppDataEncryptedFile,
   buildAppDataPath,
-} from './AppDataService';
+} from './app-data-service';
 
 jest.mock('electron');
-jest.mock('./TextFileService');
-jest.mock('./EncryptedFileService');
+jest.mock('./text-file-service');
+jest.mock('./encrypted-file-service');
 
-describe('AppDataService', () => {
+describe('app-data-service', () => {
   const testContent = 'Hello, world!';
   const hexKey = '0'.repeat(CONST.FS_ENCRYPTION_KEY_SIZE / 2);
 

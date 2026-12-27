@@ -1,4 +1,4 @@
-import * as AppDataService from './system/AppDataService';
+import * as AppDataService from './system/app-data-service';
 import * as CONST from '@main/CONST';
 
 export default class DataStorage {

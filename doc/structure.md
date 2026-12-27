@@ -61,8 +61,7 @@ src/
 | `CONST.ts` | Константы main-процесса: имя шифрованного файла (`marks.json.enc`), параметры AES (алгоритм, размеры IV/ключа), лимиты попыток разблокировки PIN, имя сервиса keytar, длина токена |
 | `menu/AppMenu.ts` | Меню приложения |
 | `models/Model.ts` | Общее состояние main-процесса: `data`, `fsKey` (ключ расшифровки файла), `sessionTokens` (множество активных сессионных токенов). Один экземпляр создаётся в `main.ts` и передаётся всем обработчикам |
-| `models/commands/` | Команды импорта/экспорта данных (`Import.ts`, `Export.ts`) + тесты — **`@deprecated`**, оставлены как референс логики (удаление — Follow Ups плана `doc/planes/done/2026-12-19-export.md`) |
-| `services/` | Сервисный слой: **`system/`** (`TextFileService` — чтение/запись файлов открытого текста, `EncryptedFileService`, `AppDataService`, `helpers`), **`workflow/`** (`export-service.ts` / `import-service.ts` — запись в файл и чтение из файла экспорта `%USERPROFILE%\Documents\wc-export.json`; путь — константа внутри сервисов, базовую директорию даёт `app.getPath('documents')`); плюс legacy-сервисы: **`FileSystem.ts`** (шифрованные чтение/запись файлов в каталоге application data), **`SecureStorage.ts`** (keytar: get/put/remove secret), **`PinGuard.ts`**, **`DataStorage.ts`** (обёртка FileSystem для основного файла данных), **`tokens.ts`**, **`fileSystemKey.ts`** (генерация/получение ключа файловой системы), **`backward-converters/`** (`BackwardFacade`, конвертер `rename-marks`) — миграция старых форматов данных |
+| `services/` | Сервисный слой: **`system/`** (`text-file-service.ts` — чтение/запись файлов открытого текста, `encrypted-file-service.ts`, `app-data-service.ts`, `helpers`), **`workflow/`** (`export-service.ts` / `import-service.ts` — запись в файл и чтение из файла экспорта `%USERPROFILE%\Documents\wc-export.json`; путь — константа внутри сервисов, базовую директорию даёт `app.getPath('documents')`); плюс legacy-сервисы: **`FileSystem.ts`** (шифрованные чтение/запись файлов в каталоге application data), **`SecureStorage.ts`** (keytar: get/put/remove secret), **`PinGuard.ts`**, **`DataStorage.ts`** (обёртка FileSystem для основного файла данных), **`tokens.ts`**, **`fileSystemKey.ts`** (генерация/получение ключа файловой системы), **`backward-converters/`** (`BackwardFacade`, конвертер `rename-marks`) — миграция старых форматов данных |
 | `handlers/` | **IPC-обработка версии 1**: `IpcHandler` — базовый абстрактный обработчик по цепочке ответственности (`Handler.CreateChain`), `CheckHasPinHandler`, `PinHandler`, `ProtectionHandler`; точка подписки — **`subscription.ts`** (хендлеры v2 и `ExportHandler` удалены вместе с поколением v2) |
 | `handlers3/` | **IPC-обработка версии 3**: `Handler<T,K>` — абстрактный обработчик с асинхронной цепочкой (`Handler.chain`), `AuthHandler`, `InitHandler`, `ProtectionHandler`, `ChangePinHandler`, `DataHandler`, `UnsupportedHandler`; точка подписки — **`subscribe.ts`** |
 
@@ -118,7 +117,7 @@ src/
 
 | Модуль | Назначение |
 |---|---|
-| `infrastructure/Command.ts` | Интерфейс команды (`execute`, опционально `undo`) — используется `@deprecated`-командами `models/commands/`; невостребованный `Pipeline` удалён (2026-12-20) |
+| `infrastructure/Command.ts` | Интерфейс команды (`execute`, опционально `undo`) — потребителей нет: единственный пользователь, `@deprecated`-команды `models/commands/`, удалены 2026-12-27; невостребованный `Pipeline` удалён (2026-12-20) |
 | `infrastructure/index.ts` | Точка реэкспорта |
 | `const.ts` | Общие константы: `PIN_LENGTH = 4` |
 | `types/ipc.ts` | **Единый источник IPC-типов** (модуль, не ambient): контракт v3 (`IpcRequestMap`/`IpcResponseMap`, производные `IpcRequest`/`IpcResponse`/`IpcRequestFor<T>`/`IpcResponseFor<T>`, fail-формат `IpcFailPayload {message}`), задел событий main→renderer (`MainToRendererEvents`), dedicated-каналы экспорта/импорта (`InvokeChannels`, `ExportDataPayload`, `SuccessResult`/`FailedResult`, `ImportResult`), legacy-типы v1 (`V1IpcPayload`/`V1IpcRequest`/`V1IpcResponse`). Потребляется явными импортами `@shared/types/ipc` всеми тремя процессами |
@@ -191,7 +190,7 @@ calendar-container.tsx  — «клетка» между store и api:
 
 ### Общие зависимости
 
-- **`src/shared/infrastructure`** — интерфейс команды `Command`, используемый `@deprecated`-командами `models/commands/`. Аналогичные по смыслу базовые обработчики цепочки ответственности определены отдельно в `main/handlers3` (асинхронная версия) и в `main/handlers` (синхронная); невостребованный `Pipeline` удалён (2026-12-20).
+- **`src/shared/infrastructure`** — интерфейс команды `Command`; потребителей нет (единственный пользователь — `@deprecated`-команды `models/commands/`, удалены 2026-12-27). Аналогичные по смыслу базовые обработчики цепочки ответственности определены отдельно в `main/handlers3` (асинхронная версия) и в `main/handlers` (синхронная); невостребованный `Pipeline` удалён (2026-12-20).
 - **`src/shared/types/ipc.ts`** — единый источник правды для IPC-типов: модуль с явными экспортами (`import type … from '@shared/types/ipc'`) в main, preload и renderer. Ambient-файлы (`ipc.d.ts`, `src/types/*.d.ts`) удалены при унификации поколений (2026-12-19).
 - **`src/lib/set-op`** — единственная утилита общего назначения вне Electron; зависит только от чистых вычислений.
 

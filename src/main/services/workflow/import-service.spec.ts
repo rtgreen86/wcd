@@ -1,11 +1,11 @@
 import { jest } from '@jest/globals';
 import { app } from 'electron';
 import { join } from 'node:path';
-import { getTextFile } from '../system/TextFileService';
+import { getTextFile } from '../system/text-file-service';
 import { importFromFile } from './import-service';
 
 jest.mock('electron');
-jest.mock('../system/TextFileService');
+jest.mock('../system/text-file-service');
 
 const mockGetTextFile = jest.mocked(getTextFile);
 

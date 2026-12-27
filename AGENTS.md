@@ -20,7 +20,7 @@ Woman Calendar (`woman-calendar-by-malokhatko`) — desktop calendar app: Electr
 - **Path aliases are duplicated** (`@shared`, `@main`, `@api`, `@components`): keep in sync across `tsconfig.json`, `vite.main.config.mts`, `vite.renderer.config.mts`, and jest's `moduleNameMapper` (jest maps only `@shared`/`@main`).
 - **keytar is the only native dependency**: externalized from the Vite bundle (`vite.main.config.mts`) and shipped unpacked via `AutoUnpackNativesPlugin`; forge's packager `ignore` filter deliberately keeps `/node_modules`. Don't "simplify" these without reading the comments in `forge.config.mts`.
 - Constants are split by layer, there is no central file: `src/main/CONST.ts` (encryption/PIN/keytar), `src/shared/const.ts` (`PIN_LENGTH`), root `const.ts` (app name).
-- **File naming rule:** modules that export only functions use lowercase kebab-case (`export-service.ts`, `helpers.ts`); modules that export classes use PascalCase equal to the class name (`ExportController.ts`). A few legacy function-only modules predate this rule (e.g. `TextFileService.ts` in `src/main/services/system/`) — their rename is tracked as a follow-up task in the export plan.
+- **File naming rule:** modules that export only functions use lowercase kebab-case (`export-service.ts`, `helpers.ts`); modules that export classes use PascalCase equal to the class name (`ExportController.ts`). A few legacy function-only modules predate this rule (`SecureStorage.ts`, `fileSystemKey.ts` in `src/main/services/`) — renaming them is not yet planned.
 
 ## Docs
 

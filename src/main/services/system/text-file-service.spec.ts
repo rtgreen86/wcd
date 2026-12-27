@@ -1,10 +1,10 @@
 import { jest } from '@jest/globals';
 import { readFile, writeFile } from 'node:fs/promises';
-import { getTextFile, putTextFile } from './TextFileService';
+import { getTextFile, putTextFile } from './text-file-service';
 
 jest.mock('node:fs/promises');
 
-describe('TextFileService', () => {
+describe('text-file-service', () => {
   const file = 'wcd-test-file.json';
   const content = 'Hello, world!';
 

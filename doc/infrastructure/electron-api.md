@@ -43,7 +43,7 @@ Dedicated-каналы импорта/экспорта обслуживает с
 
 ### 2.1. Удалённая экспозиция: `window.electronAPI2` (шим v2)
 
-Удалена 2026-12-20 при реализации прототипа импорта/экспорта (план `doc/planes/done/2026-12-19-export.md`) вместе с каналом `ipc-request-2`, типами `WCD`/`ElectronAPI2` и v3-заглушками export/import. Единственный потребитель (`api.ts::exportData`/`importData`) мигрирован на dedicated-каналы: renderer-сервис `src/renderer/services/data-service.ts` (pass-through к `window.electronAPI`, работает с уже сериализованным JSON), кнопки — через render-prop контейнеры фич в `SettingsScreen`. Команды Model `models/commands/Export.ts`/`Import.ts` помечены `@deprecated` и оставлены как референс логики (удаление — «Follow Ups» плана).
+Удалена 2026-12-20 при реализации прототипа импорта/экспорта (план `doc/planes/done/2026-12-19-export.md`) вместе с каналом `ipc-request-2`, типами `WCD`/`ElectronAPI2` и v3-заглушками export/import. Единственный потребитель (`api.ts::exportData`/`importData`) мигрирован на dedicated-каналы: renderer-сервис `src/renderer/services/data-service.ts` (pass-through к `window.electronAPI`, работает с уже сериализованным JSON), кнопки — через render-prop контейнеры фич в `SettingsScreen`. Команды Model `models/commands/Export.ts`/`Import.ts` (`@deprecated`) удалены 2026-12-27 («Follow Ups» плана).
 
 ### 2.2. Удалённая экспозиция: `window.electronAPI3`
 
@@ -77,12 +77,12 @@ Dedicated-каналы импорта/экспорта обслуживает с
 
 | Канал | Цепочка | Payload → результат |
 |---|---|---|
-| `data:export` | `ProtectionController → ExportController` | `{ token, data }` (`data` — готовая сериализованная строка JSON-конверта) → `{success:true}` или `{success:false,message}`. `ProtectionController` формально проверяет присутствие токена (реджектит `null`; настоящая защита — Follow Ups плана). `ExportController` пишет содержимое в `%USERPROFILE%\Documents\wc-export.json`: путь — константа внутри workflow-сервиса (`services/workflow/export-service.ts`, `app.getPath('documents')`), файловые операции — через `services/system/TextFileService` |
+| `data:export` | `ProtectionController → ExportController` | `{ token, data }` (`data` — готовая сериализованная строка JSON-конверта) → `{success:true}` или `{success:false,message}`. `ProtectionController` формально проверяет присутствие токена (реджектит `null`; настоящая защита — Follow Ups плана). `ExportController` пишет содержимое в `%USERPROFILE%\Documents\wc-export.json`: путь — константа внутри workflow-сервиса (`services/workflow/export-service.ts`, `app.getPath('documents')`), файловые операции — через `services/system/text-file-service.ts` |
 | `data:import` | `ImportController` | аргументов нет → `{success:true,data}` (содержимое файла) или `{success:false,message}`. Читает тот же файл (`services/workflow/import-service.ts`). Разбор и минимальная валидация JSON (корректность, `type === 'WCE'`, поле `version` — решение Q5 плана) — на стороне renderer (`ImportContainer`); marks дописываются в стор union-ом через `marks/set` |
 
 Типы каналов — карта `InvokeChannels` (`'data:export'`, `'data:import'`) и payload/результаты (`ExportDataPayload`, `SuccessResult`/`FailedResult`, `ImportResult`) в `src/shared/types/ipc.ts`. Соглашение об ошибках контроллеров: см. §2 и комментарий там же.
 
-**Потребители:** renderer-сервис `src/renderer/services/data-service.ts` (pass-through к `window.electronAPI`) → контейнеры фич `features/export/ExportContainer`, `features/import/ImportContainer` (render-prop кнопки в `SettingsScreen`). В меню (`src/main/menu/AppMenu.ts`) пункты Export/Import по-прежнему отключены (`enabled: false`), IPC из меню не вызывается (оживление — T5 плана `2026-12-16-ipc-preload-layer.md`). Команды Model `models/commands/Export.ts`/`Import.ts` помечены `@deprecated`, оставлены как референс (удаление — Follow Ups плана).
+**Потребители:** renderer-сервис `src/renderer/services/data-service.ts` (pass-through к `window.electronAPI`) → контейнеры фич `features/export/ExportContainer`, `features/import/ImportContainer` (render-prop кнопки в `SettingsScreen`). В меню (`src/main/menu/AppMenu.ts`) пункты Export/Import по-прежнему отключены (`enabled: false`), IPC из меню не вызывается (оживление — T5 плана `2026-12-16-ipc-preload-layer.md`). Команды Model `models/commands/Export.ts`/`Import.ts` (`@deprecated`) удалены 2026-12-27.
 
 ### 3.3. v3 — типизированный `dispatch`, канал `ipc-dispatch`
 

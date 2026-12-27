@@ -2,7 +2,7 @@
 
 import { app } from 'electron';
 import { join } from 'node:path';
-import { buildAppDataPath } from '../system/AppDataService';
+import { buildAppDataPath } from '../system/app-data-service';
 import { existsSync } from "fs";
 import { rename } from "fs/promises";
 

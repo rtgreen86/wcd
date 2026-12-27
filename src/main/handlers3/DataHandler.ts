@@ -6,7 +6,7 @@ import type {
   IpcResponseFor,
 } from '@shared/types/ipc';
 import { Handler } from './Handler';
-import * as AppDataService from '../services/system/AppDataService';
+import * as AppDataService from '../services/system/app-data-service';
 
 export class DataHandler extends Handler<IpcRequest, IpcResponse> {
   private readonly model;

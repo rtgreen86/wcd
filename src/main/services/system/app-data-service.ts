@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import path from 'node:path';
-import * as TextFileService from './TextFileService';
-import * as EncryptedFileService from './EncryptedFileService';
+import * as TextFileService from './text-file-service';
+import * as EncryptedFileService from './encrypted-file-service';
 
 export function getAppDataTextFile(filename: string): Promise<string> {
   return TextFileService.getTextFile(buildAppDataPath(filename));

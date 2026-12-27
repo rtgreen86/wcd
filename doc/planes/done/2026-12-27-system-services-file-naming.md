@@ -1,6 +1,6 @@
 # Задача: Привести function-only модули `src/main/services/system/` в соответствие правилу именования файлов
 
-Статус: **не начато** — незакрытый Follow Up плана [2026-12-19-export](./done/2026-12-19-export.md) (раздел «Follow Ups», пункт 5). Вынесено из плана 2026-12-27.
+Статус: **выполнено** (2026-12-27) — Follow Up плана [2026-12-19-export](./2026-12-19-export.md) (раздел «Follow Ups», пункт 5). Вынесено из плана 2026-12-27.
 
 ## Что нужно сделать
 
@@ -24,4 +24,12 @@
 
 Проверка: `npm run typecheck && npm test`.
 
-**Источник:** [doc/planes/done/2026-12-19-export.md](./done/2026-12-19-export.md) — «Follow Ups» (пункт 5), Q3; правило именования — `AGENTS.md`.
+**Источник:** [doc/planes/done/2026-12-19-export.md](./2026-12-19-export.md) — «Follow Ups» (пункт 5), Q3; правило именования — `AGENTS.md`.
+
+## Результат (2026-12-27)
+
+- Модули переименованы вместе со спецификациями: `TextFileService.ts` → `text-file-service.ts`, `EncryptedFileService.ts` → `encrypted-file-service.ts`, `AppDataService.ts` → `app-data-service.ts`;
+- обновлены все импорты и пути `jest.mock` (workflow-сервисы, `DataStorage.ts`, `handlers3/DataHandler.ts`, `backward-converters/rename-marks.ts`, перекрёстные импорты внутри `system/`);
+- сначала выполнена предшествующая задача [удаления @deprecated-команд Export/Import](./2026-12-27-remove-deprecated-export-import-commands.md) — `Export.ts`/`Import.ts`/`Export.spec.ts` удалены, опустевший каталог `models/commands/` убран;
+- документация обновлена: `AGENTS.md` (пример легаси-модуля заменён на существующие исключения), `doc/structure.md`, `doc/infrastructure/electron-api.md`;
+- проверка `npm run typecheck && npm test` — зелёные (23 тест-сьюта, 110 тестов).
