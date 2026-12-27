@@ -1,6 +1,6 @@
 # Модальные окна (`Modal`, `useModalDialog`)
 
-Документация по реализации модальных окон в renderer-процессе. Все пути указаны относительно `src/renderer/`. Документ описывает **единственную** реализацию поверх Bootstrap Modal — результат перестройки по плану [`doc/planes/improve-modals.md`](../planes/improve-modals.md); легаси-слои (`components/modals/` с `FormModal`, control-компоненты модалок, событие `apply.modal`, data-атрибутные триггеры открытия) удалены.
+Документация по реализации модальных окон в renderer-процессе. Все пути указаны относительно `src/renderer/`. Документ описывает **единственную** реализацию поверх Bootstrap Modal — результат перестройки по плану [`doc/planes/done/improve-modals.md`](../planes/done/improve-modals.md); легаси-слои (`components/modals/` с `FormModal`, control-компоненты модалок, событие `apply.modal`, data-атрибутные триггеры открытия) удалены.
 
 ## Общая архитектура
 

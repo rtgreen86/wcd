@@ -1,6 +1,6 @@
 /**
  * Единый источник IPC-типов (renderer ↔ main) — модуль `src/shared/types/ipc.ts`
- * (R4/KTD5 плана `doc/planes/2026-12-13-fix-preload-types-error.md`).
+ * (R4/KTD5 плана `doc/planes/done/2026-12-13-fix-preload-types-error.md`).
  *
  * Потребление — явными импортами: main/renderer через алиас `@shared/types/ipc`
  * (настроен в tsconfig и vite-конфигах), preload — только `import type`
@@ -138,7 +138,7 @@ export type V1IpcResponse = {
   payload?: V1IpcPayload;
 };
 
-// ─── Dedicated-каналы экспорта/импорта (план `doc/planes/2026-12-19-export.md`) ─
+// ─── Dedicated-каналы экспорта/импорта (план `doc/planes/done/2026-12-19-export.md`) ─
 
 /**
  * Соглашение об ошибках контроллеров (controllers/*): обработчик ловит ожидаемые

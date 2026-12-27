@@ -7,7 +7,7 @@ import DataStorage from '../../services/DataStorage';
 /**
  * @deprecated Команда v2-импорта: канал `ipc-request-2` и вызывавший её обработчик удалены,
  * потребителей не осталось. Временна оставлена как референс логики для будущего контроллера
- * импорта (план `doc/planes/2026-12-19-export.md`).
+ * импорта (план `doc/planes/done/2026-12-19-export.md`).
  * Удалить после реализации реального импорта.
  */
 export default class Import implements Command<Promise<void>> {

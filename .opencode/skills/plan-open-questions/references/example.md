@@ -1,7 +1,7 @@
 # Пример: раздел «Открытые вопросы»
 
 Эталон качества — реальный результат работы по плану
-`doc/planes/2026-12-19-refactoring-file-system-service.md` (рефакторинг сервиса FileSystem.ts).
+`doc/planes/done/2026-12-19-refactoring-file-system-service.md` (рефакторинг сервиса FileSystem.ts).
 
 ## Хороший пример
 

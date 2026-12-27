@@ -61,16 +61,16 @@ src/
 | `CONST.ts` | Константы main-процесса: имя шифрованного файла (`marks.json.enc`), параметры AES (алгоритм, размеры IV/ключа), лимиты попыток разблокировки PIN, имя сервиса keytar, длина токена |
 | `menu/AppMenu.ts` | Меню приложения |
 | `models/Model.ts` | Общее состояние main-процесса: `data`, `fsKey` (ключ расшифровки файла), `sessionTokens` (множество активных сессионных токенов). Один экземпляр создаётся в `main.ts` и передаётся всем обработчикам |
-| `models/commands/` | Команды импорта/экспорта данных (`Import.ts`, `Export.ts`) + тесты — **`@deprecated`**, оставлены как референс логики (удаление — Follow Ups плана `doc/planes/2026-12-19-export.md`) |
+| `models/commands/` | Команды импорта/экспорта данных (`Import.ts`, `Export.ts`) + тесты — **`@deprecated`**, оставлены как референс логики (удаление — Follow Ups плана `doc/planes/done/2026-12-19-export.md`) |
 | `services/` | Сервисный слой: **`system/`** (`TextFileService` — чтение/запись файлов открытого текста, `EncryptedFileService`, `AppDataService`, `helpers`), **`workflow/`** (`export-service.ts` / `import-service.ts` — запись в файл и чтение из файла экспорта `%USERPROFILE%\Documents\wc-export.json`; путь — константа внутри сервисов, базовую директорию даёт `app.getPath('documents')`); плюс legacy-сервисы: **`FileSystem.ts`** (шифрованные чтение/запись файлов в каталоге application data), **`SecureStorage.ts`** (keytar: get/put/remove secret), **`PinGuard.ts`**, **`DataStorage.ts`** (обёртка FileSystem для основного файла данных), **`tokens.ts`**, **`fileSystemKey.ts`** (генерация/получение ключа файловой системы), **`backward-converters/`** (`BackwardFacade`, конвертер `rename-marks`) — миграция старых форматов данных |
 | `handlers/` | **IPC-обработка версии 1**: `IpcHandler` — базовый абстрактный обработчик по цепочке ответственности (`Handler.CreateChain`), `CheckHasPinHandler`, `PinHandler`, `ProtectionHandler`; точка подписки — **`subscription.ts`** (хендлеры v2 и `ExportHandler` удалены вместе с поколением v2) |
 | `handlers3/` | **IPC-обработка версии 3**: `Handler<T,K>` — абстрактный обработчик с асинхронной цепочкой (`Handler.chain`), `AuthHandler`, `InitHandler`, `ProtectionHandler`, `ChangePinHandler`, `DataHandler`, `UnsupportedHandler`; точка подписки — **`subscribe.ts`** |
 
 ### `src/preload/` — мост процессов
 
-Файлы: **`preload.ts`** (мост) и **`electron-api.d.ts`** (расширение `Window`: `electronAPI`). Через `contextBridge.exposeInMainWorld` renderer'у экспонируется **единый типизированный API** — унификация поколений выполнена 2026-12-19 (план `doc/planes/2026-12-13-fix-preload-types-error.md`, U3/U5):
+Файлы: **`preload.ts`** (мост) и **`electron-api.d.ts`** (расширение `Window`: `electronAPI`). Через `contextBridge.exposeInMainWorld` renderer'у экспонируется **единый типизированный API** — унификация поколений выполнена 2026-12-19 (план `doc/planes/done/2026-12-13-fix-preload-types-error.md`, U3/U5):
 
-- `window.electronAPI` — единый объект: `dispatch` (контракт v3, канал `ipc-dispatch`), `getSystemLocale` (`get-system-locale`), `exportData`/`importData` (dedicated-каналы `data:export`/`data:import`, план `doc/planes/2026-12-19-export.md`), `ipcRequest` (v1, канал `ipc-request`), `showAbout` (`show-about`, @deprecated — не используется). Типы — явные сигнатуры из контракта `src/shared/types/ipc.ts` (`import type`; алиасы в `vite.preload.config.mts` нет — type-only импорты стираются при сборке); производный тип поверхности — `export type ElectronAPI = typeof electronAPI`.
+- `window.electronAPI` — единый объект: `dispatch` (контракт v3, канал `ipc-dispatch`), `getSystemLocale` (`get-system-locale`), `exportData`/`importData` (dedicated-каналы `data:export`/`data:import`, план `doc/planes/done/2026-12-19-export.md`), `ipcRequest` (v1, канал `ipc-request`), `showAbout` (`show-about`, @deprecated — не используется). Типы — явные сигнатуры из контракта `src/shared/types/ipc.ts` (`import type`; алиасы в `vite.preload.config.mts` нет — type-only импорты стираются при сборке); производный тип поверхности — `export type ElectronAPI = typeof electronAPI`.
 - `window.electronAPI2` — **удалён** 2026-12-20 вместе с поколением v2 (шим, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2`); импорт/экспорт переехал на dedicated-каналы.
 
 Экспозиция `electronAPI3` удалена — её места обращений в `api.ts` мигрированы на единый API. Детальное описание IPC — каналы, обработчики main, потребители в renderer, очередь удаления: **`doc/infrastructure/electron-api.md`**.
@@ -169,7 +169,7 @@ IPC-типы больше не ambient: единый источник — мод
 
 1. **v1 (`ipcRequest`, канал `ipc-request`)** — запросы по строковому `endpoint` с типизированными payload-контейнерами (strings/numbers/flags/data). main: `handlers/subscription.ts` → цепочка `CheckHasPinHandler → ProtectionHandler → PinHandler` (синхронная, паттерн «Цепочка ответственности» через локальный `Handler`).
 2. **v3 (`dispatch`, канал `ipc-dispatch`)** — типизированные запросы `{type, payload}` по контракту `src/shared/types/ipc.ts` (типизация `auth:*`, `data:*` и ответ `{status: 'success'|'fail', payload}`). main: `handlers3/subscribe.ts` → асинхронная цепочка обработчиков; каждый хендлер через switch по типу запроса отдаёт управление дальше или завершает цепочку ответом.
-3. **Dedicated-каналы** (`exportData`/`importData`, каналы `data:export`/`data:import`) — вне диспетчера; обслуживаются слоем controllers (`src/main/controllers/`, цепочки `Handler.chain`). План экспорта/импорта: `doc/planes/2026-12-19-export.md`.
+3. **Dedicated-каналы** (`exportData`/`importData`, каналы `data:export`/`data:import`) — вне диспетчера; обслуживаются слоем controllers (`src/main/controllers/`, цепочки `Handler.chain`). План экспорта/импорта: `doc/planes/done/2026-12-19-export.md`.
 
 Поколение **v2** (шим `electronAPI2`, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2`) **удалено** 2026-12-20 вместе с v3-заглушками export/import.
 
@@ -295,10 +295,10 @@ features/<feature>/
 1. Делить ли глобальный `api.ts` на срезы по фичам, или оставить как общий транспортный слой? Рекомендация: каждое обращение к IPC привязать к фиче-владельцу данных.
 2. Конвенция именования каталогов feature: kebab-case (`features/calendar-screen`) или camelCase/короткие имена (`features/calendar`)?
 3. Использовать ли `index.ts` как обязательный баррель каждой фичи и алиас `@features/*`, или ограничиться относительными импортами?
-4. Судьба легаси `components/modals/` — в свете плана из [`doc/planes/improve-modals.md`](./planes/improve-modals.md): базовая `Modal/` остаётся в `components/`, а бизнес-модалки (`SetPinModal`, `DeletePinModal`) переезжают внутрь своих фич с переходом на controlled-API.
+4. Судьба легаси `components/modals/` — в свете плана из [`doc/planes/done/improve-modals.md`](./planes/done/improve-modals.md): базовая `Modal/` остаётся в `components/`, а бизнес-модалки (`SetPinModal`, `DeletePinModal`) переезжают внутрь своих фич с переходом на controlled-API.
 5. Куда мигрировать компоненты `back-panel.jsx`, `main-panel.tsx` — сейчас они не привязаны к маршрутам явно.
 
 ### Связь с существующей документацией
 
-- [`doc/components/button.md`](./components/button.md) — компонентная документация Button (перенесена из `features/` при унификации кнопок); [`doc/components/modal.md`](./components/modal.md) — компонентная документация модалок (перенесена из `features/` при перестройке по плану `planes/improve-modals.md`); после реорганизации разделы «Где находится» актуализировать.
-- [`doc/planes/improve-modals.md`](./planes/improve-modals.md) — план рефакторинга модалок, который логично выполнять одновременно с feature-миграцией.
+- [`doc/components/button.md`](./components/button.md) — компонентная документация Button (перенесена из `features/` при унификации кнопок); [`doc/components/modal.md`](./components/modal.md) — компонентная документация модалок (перенесена из `features/` при перестройке по плану `planes/done/improve-modals.md`); после реорганизации разделы «Где находится» актуализировать.
+- [`doc/planes/done/improve-modals.md`](./planes/done/improve-modals.md) — план рефакторинга модалок, который логично выполнять одновременно с feature-миграцией.

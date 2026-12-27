@@ -16,7 +16,7 @@ function isExportFile(value: unknown): value is { version: unknown; data: Marks 
 }
 
 /**
- * Контейнер импорта (план `doc/planes/2026-12-19-export.md`): получает сериализованный JSON
+ * Контейнер импорта (план `doc/planes/done/2026-12-19-export.md`): получает сериализованный JSON
  * файла из `ImportController`, разбирает его и дописывает marks в стор (union через `marks/set`,
  * не замена) — сохранение автоматически выполняет `CalendarContainer` по флагу `isDirty`.
  * Пользователю об успехе/ошибке не сообщаем — сообщения только в консоль.

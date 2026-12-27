@@ -155,7 +155,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
 
 ## Что осталось вне задачи Button
 
-Согласно «Границам задачи» ([`doc/planes/improve-buttons.md`](../planes/improve-buttons.md)):
+Согласно «Границам задачи» ([`doc/planes/done/improve-buttons.md`](../planes/done/improve-buttons.md)):
 
 - [`components/LockButton.tsx`](../../src/renderer/components/LockButton.tsx), [`main-panel.tsx`](../../src/renderer/components/main-panel.tsx), [`back-panel.jsx`](../../src/renderer/components/back-panel.jsx) — кнопки панелей остаются частью вёрстки (исключение); перевод на `Button` — отдельная задача;
 - [`components/screens/SettingsScreen.tsx`](../../src/renderer/components/screens/SettingsScreen.tsx) — Export / Import / Wipe помечены как временные плейсхолдеры, не переведены на `Button`.

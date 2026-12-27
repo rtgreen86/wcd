@@ -1,6 +1,6 @@
 # Задача: Защитить экспорт/импорт от работы с неполными marks
 
-Статус: **не начато** — незакрытый Follow Up плана [2026-12-19-export](./2026-12-19-export.md) (раздел «Follow Ups», пункт 7). Вынесено из плана 2026-12-27.
+Статус: **не начато** — незакрытый Follow Up плана [2026-12-19-export](./done/2026-12-19-export.md) (раздел «Follow Ups», пункт 7). Вынесено из плана 2026-12-27.
 
 ## Что нужно сделать
 
@@ -11,4 +11,4 @@
 
 Сейчас `canExport` в `ExportContainer` всегда `true`. Нужно привязать `canExport`/`canImport` к `!store.isLoading` или проверять загруженность marks внутри `exec*`-функций контейнеров.
 
-**Источник:** [doc/planes/2026-12-19-export.md](./2026-12-19-export.md) — «Follow Ups» (пункт 7); ревью [doc/reviews/2026-12-27-export-import.md](../reviews/2026-12-27-export-import.md), замечание #2.
+**Источник:** [doc/planes/done/2026-12-19-export.md](./done/2026-12-19-export.md) — «Follow Ups» (пункт 7); ревью [doc/reviews/2026-12-27-export-import.md](../reviews/2026-12-27-export-import.md), замечание #2.

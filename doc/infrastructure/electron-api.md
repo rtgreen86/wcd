@@ -2,7 +2,7 @@
 
 Данный документ описывает взаимодействие renderer и main process через preload-мост (`contextBridge`).
 
-Документ фиксирует **текущее состояние после унификации поколений IPC** (выполнена 2026-12-19, план `doc/planes/2026-12-13-fix-preload-types-error.md`, units U1–U7) и **удаления поколения v2** (прототип экспорта/импорта, план `doc/planes/2026-12-19-export.md`, 2026-12-20): единый типизированный объект `window.electronAPI`; шим `window.electronAPI2`, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2` и v3-заглушки export/import удалены; импорт/экспорт переехал на dedicated IPC-каналы (`data:export`/`data:import`), обслуживаемые слоем controllers. Инвентаризация до унификации — в git-истории этого файла (commit до 2026-12-19). Архитектура приложения в целом описана в `doc/structure.md`.
+Документ фиксирует **текущее состояние после унификации поколений IPC** (выполнена 2026-12-19, план `doc/planes/done/2026-12-13-fix-preload-types-error.md`, units U1–U7) и **удаления поколения v2** (прототип экспорта/импорта, план `doc/planes/done/2026-12-19-export.md`, 2026-12-20): единый типизированный объект `window.electronAPI`; шим `window.electronAPI2`, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2` и v3-заглушки export/import удалены; импорт/экспорт переехал на dedicated IPC-каналы (`data:export`/`data:import`), обслуживаемые слоем controllers. Инвентаризация до унификации — в git-истории этого файла (commit до 2026-12-19). Архитектура приложения в целом описана в `doc/structure.md`.
 
 ## 1. Общая схема
 
@@ -20,7 +20,7 @@ Export/Import-контейнеры (features)  ┐  │                         
                                         │                           └── ipcMain.handle('show-about' | 'get-system-locale')
 ```
 
-Регистрация каналов в main выполняется из `src/main/controllers/init.ts` (`init(model)`, вызывается из `main.ts` как `initControllers(model)`): он регистрирует прямые каналы `show-about`/`get-system-locale`, dedicated-каналы экспорта/импорта `data:export`/`data:import` (типизированной обёрткой `handle()`, цепочки `Handler.chain` из контроллеров — §3.2) и вызывает подписки `handlers/subscription.ts` (`subscribeHandlers`) и `handlers3/subscribe.ts` (`subscribe`). Каналы и обработчики main при унификации поколений **не менялись** — изменена только поверхность preload и типизация; dedicated-каналы export/import добавлены прототипом плана `doc/planes/2026-12-19-export.md`.
+Регистрация каналов в main выполняется из `src/main/controllers/init.ts` (`init(model)`, вызывается из `main.ts` как `initControllers(model)`): он регистрирует прямые каналы `show-about`/`get-system-locale`, dedicated-каналы экспорта/импорта `data:export`/`data:import` (типизированной обёрткой `handle()`, цепочки `Handler.chain` из контроллеров — §3.2) и вызывает подписки `handlers/subscription.ts` (`subscribeHandlers`) и `handlers3/subscribe.ts` (`subscribe`). Каналы и обработчики main при унификации поколений **не менялись** — изменена только поверхность preload и типизация; dedicated-каналы export/import добавлены прототипом плана `doc/planes/done/2026-12-19-export.md`.
 
 Файлы: мост — `src/preload/preload.ts` (единственный preload-скрипт) + расширение `Window` в `src/preload/electron-api.d.ts`; обработчики main — `src/main/handlers/` (v1, синхронная цепочка на локальном базовом классе `Handler`), `src/main/handlers3/` (v3, асинхронная цепочка `Handler.chain` из `handlers3/Handler.ts`), `src/main/controllers/` (dedicated-каналы экспорта/импорта, тот же паттерн `Handler.chain`). Из `@shared/infrastructure` удалён невостребованный `Pipeline`; остался интерфейс `Command` (используется `@deprecated`-командами Model — §3.2).
 
@@ -43,7 +43,7 @@ Dedicated-каналы импорта/экспорта обслуживает с
 
 ### 2.1. Удалённая экспозиция: `window.electronAPI2` (шим v2)
 
-Удалена 2026-12-20 при реализации прототипа импорта/экспорта (план `doc/planes/2026-12-19-export.md`) вместе с каналом `ipc-request-2`, типами `WCD`/`ElectronAPI2` и v3-заглушками export/import. Единственный потребитель (`api.ts::exportData`/`importData`) мигрирован на dedicated-каналы: renderer-сервис `src/renderer/services/data-service.ts` (pass-through к `window.electronAPI`, работает с уже сериализованным JSON), кнопки — через render-prop контейнеры фич в `SettingsScreen`. Команды Model `models/commands/Export.ts`/`Import.ts` помечены `@deprecated` и оставлены как референс логики (удаление — «Follow Ups» плана).
+Удалена 2026-12-20 при реализации прототипа импорта/экспорта (план `doc/planes/done/2026-12-19-export.md`) вместе с каналом `ipc-request-2`, типами `WCD`/`ElectronAPI2` и v3-заглушками export/import. Единственный потребитель (`api.ts::exportData`/`importData`) мигрирован на dedicated-каналы: renderer-сервис `src/renderer/services/data-service.ts` (pass-through к `window.electronAPI`, работает с уже сериализованным JSON), кнопки — через render-prop контейнеры фич в `SettingsScreen`. Команды Model `models/commands/Export.ts`/`Import.ts` помечены `@deprecated` и оставлены как референс логики (удаление — «Follow Ups» плана).
 
 ### 2.2. Удалённая экспозиция: `window.electronAPI3`
 
@@ -73,7 +73,7 @@ Dedicated-каналы импорта/экспорта обслуживает с
 
 ### 3.2. Удалённое поколение v2 и его замена — dedicated-каналы экспорта/импорта
 
-Поколение v2 (импорт/экспорт, канал `ipc-request-2`, шим `window.electronAPI2`, типы `WCD`/`ElectronAPI2`) **удалено** 2026-12-20 при реализации плана `doc/planes/2026-12-19-export.md`. Вместо него — dedicated IPC-каналы вне диспетчера `ipc-dispatch`, обслуживаемые слоем controllers (`src/main/controllers/`, регистрация типизированной обёрткой `handle()` в `init.ts`, цепочки — паттерн «Цепочка ответственности» `Handler.chain`):
+Поколение v2 (импорт/экспорт, канал `ipc-request-2`, шим `window.electronAPI2`, типы `WCD`/`ElectronAPI2`) **удалено** 2026-12-20 при реализации плана `doc/planes/done/2026-12-19-export.md`. Вместо него — dedicated IPC-каналы вне диспетчера `ipc-dispatch`, обслуживаемые слоем controllers (`src/main/controllers/`, регистрация типизированной обёрткой `handle()` в `init.ts`, цепочки — паттерн «Цепочка ответственности» `Handler.chain`):
 
 | Канал | Цепочка | Payload → результат |
 |---|---|---|
@@ -125,15 +125,15 @@ Dedicated-каналы импорта/экспорта обслуживает с
 |---|---|---|---|
 | Метод `showAbout` (+ канал `show-about`, регистрация в `src/main/controllers/init.ts`) | `@deprecated` в `preload.ts`; из renderer не вызывается | Решение об удалении метода, канала и регистрации; правки только на стороне main (в рамках U6 **не тронуты**) | Этот документ, §2/§3.3; KTD8 плана 2026-12-13 |
 | Типы `auth:get-token`, `auth:dispose-token` | `@deprecated` в `IpcRequestMap` (`ipc.ts`) | Удалить вместе с миграцией v1-auth на v3 (Q2); сейчас обработчиков нет | Этот документ, §3.3 |
-| Шим `window.electronAPI2`, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2` | — | **Уже удалены** 2026-12-20 (прототип экспорта/импорта, план `doc/planes/2026-12-19-export.md`) — в очереди не числятся | Этот документ, §2.1/§3.2 |
-| Методы `exportData`/`importData` единого объекта | Не помечены: переведены с shima на dedicated-каналы (`InvokeChannels`) и используются renderer'ом через `services/data-service.ts` | Удалены из очереди — миграция выполнена в рамках плана экспорта/импорта; реальная логика живёт в слое controllers (§3.2) | Этот документ, §2/§3.2; план `doc/planes/2026-12-19-export.md` |
+| Шим `window.electronAPI2`, канал `ipc-request-2`, типы `WCD`/`ElectronAPI2` | — | **Уже удалены** 2026-12-20 (прототип экспорта/импорта, план `doc/planes/done/2026-12-19-export.md`) — в очереди не числятся | Этот документ, §2.1/§3.2 |
+| Методы `exportData`/`importData` единого объекта | Не помечены: переведены с shima на dedicated-каналы (`InvokeChannels`) и используются renderer'ом через `services/data-service.ts` | Удалены из очереди — миграция выполнена в рамках плана экспорта/импорта; реальная логика живёт в слое controllers (§3.2) | Этот документ, §2/§3.2; план `doc/planes/done/2026-12-19-export.md` |
 | Заглушки `handlers3/ExportHandler`, записи `data:export`/`data:import` v3-карт | — | **Уже удалены** 2026-12-20 вместе с поколением v2; реальные операции обслуживают контроллеры (§3.2) | Этот документ, §3.2/§3.3 |
 | Экспозиция `window.electronAPI3`, дубль `dispatch` в v1-экспозиции, дубль `getSystemLocale` | — | **Уже удалены** 2026-12-19 (U5, правила 1/3 Q10) — в очереди не числятся | Этот документ, §2.2; план 2026-12-13 (KTD1/KTD3) |
 
 ## 6. Связанные документы
 
-- `doc/planes/2026-12-13-fix-preload-types-error.md` — план унификации (выполнён 2026-12-19): требования R1–R7/R4a, вопросы Q1–Q11 и решения KTD1–KTD8 (все закрыты/приняты), шаги реализации U1–U7.
-- `doc/planes/2026-12-19-export.md` — план импорта/экспорта (реализован 2026-12-27): dedicated-каналы и слой controllers (§3.2), workflow-системные сервисы, контейнеры фич, соглашение об ошибках; решения Q1–Q7.
+- `doc/planes/done/2026-12-13-fix-preload-types-error.md` — план унификации (выполнён 2026-12-19): требования R1–R7/R4a, вопросы Q1–Q11 и решения KTD1–KTD8 (все закрыты/приняты), шаги реализации U1–U7.
+- `doc/planes/done/2026-12-19-export.md` — план импорта/экспорта (реализован 2026-12-27): dedicated-каналы и слой controllers (§3.2), workflow-системные сервисы, контейнеры фич, соглашение об ошибках; решения Q1–Q7.
 - `doc/planes/2026-12-16-renderer-services-layer.md` — миграция renderer на сервисный слой (интерфейсы сервисов с моками); шим `electronAPI2`, который он упоминал как срок удаления, уже удалён (§2.1).
 - `doc/planes/2026-12-16-ipc-preload-layer.md` — T3 (события main→renderer), T5 (оживление меню).
 - `doc/structure.md` — общая архитектура (разделы «Preload-скрипт», «IPC», описание трёх слоёв).

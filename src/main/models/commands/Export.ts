@@ -6,7 +6,7 @@ import Model from '../Model';
 /**
  * @deprecated Команда v2-экспорта: канал `ipc-request-2` и вызывавший её обработчик удалены,
  * потребителей не осталось. Временна оставлена как референс логики для будущего
- * `controllers/ExportController` (план `doc/planes/2026-12-19-export.md`).
+ * `controllers/ExportController` (план `doc/planes/done/2026-12-19-export.md`).
  * Удалить после реализации реального экспорта.
  */
 export default class Export implements Command<Promise<void>> {

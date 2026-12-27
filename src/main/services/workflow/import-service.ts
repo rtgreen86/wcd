@@ -3,7 +3,7 @@ import { app } from 'electron';
 import { getTextFile } from '../system/TextFileService';
 
 /**
- * Импорт данных приложения из файла (план `doc/planes/2026-12-19-export.md`).
+ * Импорт данных приложения из файла (план `doc/planes/done/2026-12-19-export.md`).
  *
  * Путь вызывающей стороне задать нельзя: имя файла — константа внутри сервиса,
  * базовая директория (`Documents`) берётся из Electron API (`app.getPath('documents')`),
